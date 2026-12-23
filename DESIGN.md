@@ -51,6 +51,10 @@ printer yet: values are printed with `deparse()`.
 calls, where using R's API could `longjmp` across Rust. The callback only copies
 the text, and R prints it afterwards.
 
+**`src/hegel-win.def` is needed for R 4.4 and older on Windows.** Without it, R
+exports every symbol in the Rust library. That pulls in imports for about 40
+Windows DLLs, some of which don't exist, and the package fails to load.
+
 **Vectors are drawn in C.** This avoids several `.Call`s per element. Each
 element is a span, which helps the engine shrink vectors.
 
