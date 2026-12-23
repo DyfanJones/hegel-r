@@ -1,88 +1,145 @@
-draws <- function(gen, n = 300) gen_sample(gen, n, seed = 1)
-
-test_that("integers respect bounds, length and NA", {
-  x <- draws(gen_integer(-5, 5, len = c(0, 4), na = TRUE))
+test_that("integers", {
+  x <- sample_of(gs_integers(-5, 5, allow_na = TRUE))
   expect_true(all(vapply(x, is.integer, NA)))
-  expect_setequal(lengths(x), 0:4)
   expect_setequal(unlist(x), c(-5:5, NA))
-  expect_false(anyNA(unlist(draws(gen_integer(len = 5)))))
-  full <- unlist(draws(gen_integer()))
+  full <- unlist(sample_of(gs_integers()))
+  expect_false(anyNA(full))
   expect_true(any(full > 1e6) && any(full < -1e6))
 })
 
 test_that("doubles keep NA, NaN and Inf apart", {
-  x <- unlist(draws(gen_double(len = 20, na = TRUE, nan = TRUE, inf = TRUE)))
-  expect_type(x, "double")
+  many <- function(...) unlist(sample_of(gs_vectors(gs_doubles(...), 20, 20)))
+  x <- many(allow_na = TRUE)
   expect_true(any(is.nan(x)) && any(is.na(x) & !is.nan(x)) && any(is.infinite(x)))
-  expect_true(all(is.finite(unlist(draws(gen_double(len = 20))))))
-  only_na <- unlist(draws(gen_double(len = 20, na = TRUE)))
-  expect_true(anyNA(only_na) && !any(is.nan(only_na)))
-  unit <- unlist(draws(gen_double(0, 1)))
-  expect_true(all(unit >= 0 & unit <= 1))
+  expect_true(all(is.finite(many(allow_nan = FALSE, allow_infinity = FALSE))))
+  expect_true(all(many(0, 1) >= 0 & many(0, 1) <= 1))
+  open <- many(min_value_exclusive = 0, max_value_exclusive = 1)
+  expect_true(all(open > 0 & open < 1))
+  tiny <- abs(many(allow_subnormal = FALSE, allow_nan = FALSE))
+  expect_true(all(tiny == 0 | tiny >= .Machine$double.xmin))
 })
 
-test_that("logicals", {
-  expect_setequal(unlist(draws(gen_logical())), c(TRUE, FALSE))
-  expect_setequal(unlist(draws(gen_logical(na = TRUE))), c(TRUE, FALSE, NA))
+test_that("booleans", {
+  expect_setequal(unlist(sample_of(gs_booleans())), c(TRUE, FALSE))
+  expect_setequal(unlist(sample_of(gs_booleans(allow_na = TRUE))), c(TRUE, FALSE, NA))
+  expect_lt(mean(unlist(sample_of(gs_weighted_booleans(0.05), 500))), 0.25)
 })
 
-test_that("strings are valid, sized UTF-8", {
-  x <- unlist(draws(gen_character(chars = c(0, 6))))
+test_that("text is valid UTF-8 of the right size", {
+  x <- unlist(sample_of(gs_text(max_size = 6)))
   expect_true(all(validUTF8(x)))
   expect_true(all(nchar(x, "chars") <= 6))
   expect_true(any(Encoding(x) == "UTF-8") && any(x == ""))
-  ascii <- unlist(draws(gen_character(alphabet = "ascii", na = TRUE)))
-  expect_true(anyNA(ascii))
-  expect_true(all(utf8ToInt(paste(ascii[!is.na(ascii)], collapse = "")) < 128))
+  codes <- function(...) unlist(lapply(sample_of(gs_text(min_size = 1, ...)), utf8ToInt))
+  expect_true(all(codes(codec = "ascii") < 128))
+  expect_setequal(codes("abc"), utf8ToInt("abc"))
+  expect_true(all(codes(min_codepoint = 97, max_codepoint = 122) %in% 97:122))
+  expect_true(all(codes(categories = "Nd", codec = "ascii") %in% 48:57))
+  expect_equal(unique(nchar(unlist(sample_of(gs_characters())), "chars")), 1L)
+})
+
+test_that("patterns and common formats", {
+  expect_match(unlist(sample_of(gs_from_regex("[A-Z]{2}[0-9]{3}"))), "^[A-Z]{2}[0-9]{3}$")
+  expect_match(unlist(sample_of(gs_emails(), 50)), "@")
+  expect_match(unlist(sample_of(gs_urls(), 50)), "^https?://")
+  expect_true(all(nchar(unlist(sample_of(gs_domains(20), 50))) <= 20))
+  expect_match(unlist(sample_of(gs_ip_addresses(4), 50)), "^([0-9]{1,3}[.]){3}[0-9]{1,3}$")
+  expect_match(unlist(sample_of(gs_ip_addresses(6), 50)), "^([0-9a-f]{4}:){7}[0-9a-f]{4}$")
+  expect_match(unlist(sample_of(gs_uuids(4), 50)), "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+  b <- sample_of(gs_binary(max_size = 4))
+  expect_true(all(vapply(b, is.raw, NA)) && all(lengths(b) <= 4))
 })
 
 test_that("string generators survive being saved", {
-  gen <- gen_character(chars = 3)
-  draws(gen, 2)
-  gen <- unserialize(serialize(gen, NULL))
-  expect_equal(nchar(unlist(draws(gen, 5))), rep(3, 5))
+  gen <- unserialize(serialize(gs_text(min_size = 3, max_size = 3), NULL))
+  expect_equal(nchar(unlist(sample_of(gen, 5))), rep(3, 5))
+})
+
+test_that("vectors", {
+  x <- sample_of(gs_vectors(gs_integers(), max_size = 3))
+  expect_setequal(lengths(x), 0:3)
+  expect_true(all(vapply(x, is.integer, NA)))
+  dates <- as.Date("2026-01-01") + 0:3
+  x <- sample_of(gs_vectors(gs_sampled_from(dates), max_size = 3))
+  expect_true(all(vapply(x, inherits, NA, "Date")) && 0L %in% lengths(x))
+  x <- sample_of(gs_vectors(gs_integers(1, 5), max_size = 5, unique = TRUE))
+  expect_false(any(vapply(x, anyDuplicated, 0L) > 0))
+  expect_error(gs_vectors(gs_map(gs_integers(), as.character)), "ptype")
+  chr <- sample_of(gs_vectors(gs_map(gs_integers(), as.character), ptype = character()))
+  expect_true(all(vapply(chr, is.character, NA)))
+  expect_error(sample_of(gs_vectors(gs_just(1:2), 1)), "length one")
+})
+
+test_that("lists, tuples and samples", {
+  expect_setequal(lengths(sample_of(gs_lists(gs_none(), max_size = 3))), 0:3)
+  expect_named(sample_of(gs_tuples(a = gs_integers(), b = gs_text()), 1)[[1]], c("a", "b"))
+  expect_true(all(vapply(sample_of(gs_permutations(1:5)), function(x) identical(sort(x), 1:5), NA)))
+  subs <- sample_of(gs_subsequences(letters[1:5]))
+  expect_true(all(vapply(subs, function(x) !is.unsorted(x) && !anyDuplicated(x), NA)))
+  expect_setequal(lengths(sample_of(gs_samples(1:3, max_size = 5))), 0:5)
+  expect_true(all(lengths(sample_of(gs_samples(1:3, replacement = FALSE))) <= 3))
+  expect_identical(sample_of(gs_permutations(integer()), 1), list(integer()))
 })
 
 test_that("combinators", {
-  expect_setequal(unlist(draws(gen_element(letters[1:3]))), letters[1:3])
-  expect_setequal(unlist(draws(gen_one_of(gen_constant("a"), gen_logical()))), c("a", "TRUE", "FALSE"))
-  expect_true(all(unlist(draws(gen_map(gen_integer(1, 9), function(x) x * 2L))) %% 2L == 0L))
-  expect_identical(draws(gen_constant(NULL), 1), list(NULL))
-  l <- draws(gen_list(gen_constant(NULL), len = c(0, 3)))
-  expect_setequal(lengths(l), 0:3)
-  rec <- draws(gen_list(a = gen_integer(), b = gen_character()), 3)[[1]]
-  expect_named(rec, c("a", "b"))
-  df <- draws(gen_compose(function(draw) {
-    n <- draw(gen_integer(0, 4))
-    data.frame(id = seq_len(n), v = draw(gen_double(len = n)))
-  }), 50)
-  expect_true(all(vapply(df, is.data.frame, NA)))
+  expect_setequal(unlist(sample_of(gs_sampled_from(letters[1:3]))), letters[1:3])
+  expect_setequal(unlist(sample_of(gs_one_of(gs_just("a"), gs_just("b")))), c("a", "b"))
+  expect_true(any(vapply(sample_of(gs_optional(gs_integers())), is.null, NA)))
+  expect_true(all(unlist(sample_of(gs_map(gs_integers(1, 9), function(x) x * 2L))) %% 2L == 0L))
+  expect_true(all(unlist(sample_of(gs_filter(gs_integers(), function(x) x %% 2L == 0L))) %% 2L == 0L))
+  flat <- sample_of(gs_flat_map(gs_integers(0, 3), function(n) gs_vectors(gs_booleans(), n, n)))
+  expect_setequal(lengths(flat), 0:3)
+  built <- sample_of(gs_builds(paste, gs_just("a"), gs_just("b"), sep = gs_just("-")), 1)
+  expect_identical(built, list("a-b"))
 })
 
-test_that("nested lists shrink", {
-  msg <- failure_message(
-    function(x) stopifnot(sum(lengths(x)) < 3),
-    x = gen_list(gen_integer(len = c(0, 5)), len = c(0, 5))
-  )
-  expect_match(msg, "0L")
-  value <- eval(parse(text = sub(".*  x = (.*)\nError:.*", "\\1", msg)))
+test_that("structures shrink", {
+  msg <- failure_message(function(tc) {
+    x <- tc$draw(gs_lists(gs_vectors(gs_integers())))
+    stopifnot(sum(lengths(x)) < 3)
+  })
+  value <- eval(parse(text = sub("^x <- (.*?)\nsum.*", "\\1", msg)))
   expect_equal(sum(lengths(value)), 3)
   expect_equal(sum(unlist(value)), 0)
+  msg <- failure_message(function(tc) {
+    p <- tc$draw(gs_permutations(1:4))
+    stop("no")
+  })
+  expect_match(msg, "p <- 1:4", fixed = TRUE)
+})
+
+test_that("NA is only reported when it matters", {
+  na_ints <- gs_vectors(gs_integers(allow_na = TRUE))
+  expect_match(failure_message(function(tc) {
+    x <- tc$draw(na_ints)
+    stopifnot(length(x) < 2)
+  }), "x <- c(0L, 0L)", fixed = TRUE)
+  expect_match(failure_message(function(tc) {
+    x <- tc$draw(na_ints)
+    stopifnot(!anyNA(x))
+  }), "x <- NA_integer_", fixed = TRUE)
 })
 
 test_that("arguments are checked", {
-  expect_error(gen_integer(2, 1), "min <= max")
-  expect_error(gen_integer(0.5, 1), "whole numbers")
-  expect_error(gen_integer(-2^31, 0), "integer range")
-  expect_error(gen_double(1, 0), "greater")
-  expect_error(gen_integer(len = -1), "len")
-  expect_error(gen_integer(len = c(3, 1)), "len")
-  expect_error(gen_integer(na = NA), "na")
-  expect_error(gen_element(list()), "empty")
-  expect_error(gen_one_of(1), "generator")
-  expect_error(gen_list(a = gen_logical(), len = 2), "single, unnamed")
+  bad <- function(expr) expect_error(expr, class = "hegel_invalid_argument")
+  bad(gs_integers(2, 1))
+  bad(gs_integers(0.5, 1))
+  bad(gs_integers(-2^31, 0))
+  bad(gs_integers(allow_na = NA))
+  bad(gs_doubles(1, 0))
+  bad(gs_doubles(1, min_value_exclusive = 1))
+  bad(gs_vectors(gs_integers(), -1))
+  bad(gs_vectors(gs_integers(), 3, 1))
+  bad(gs_lists(gs_integers))
+  bad(gs_sampled_from(list()))
+  bad(gs_one_of(1))
+  bad(gs_text("a", codec = "ascii"))
+  bad(gs_text(codec = "ebcdic"))
+  bad(gs_from_regex("["))
+  bad(gs_uuids(9))
+  bad(gs_subsequences(1:2, min_size = 3))
 })
 
 test_that("generators print", {
-  expect_output(print(gen_integer(len = c(0, 3), na = TRUE)), "integer[0..3] with NA", fixed = TRUE)
+  expect_output(print(gs_vectors(gs_integers())), "vectors(integers)", fixed = TRUE)
 })

@@ -8,14 +8,6 @@
 \description{
 Property-based testing for R. State a property that should hold for all inputs, and the package generates test cases, looks for a counterexample and shrinks it to a minimal failing example. Generation and shrinking are done by 'Hegel' \url{https://hegel.dev}, a 'Rust' engine derived from the 'Hypothesis' library for 'Python'. Generators cover R's own edge cases, such as missing values and zero-length vectors, and failures are reported as 'testthat' expectations.
 }
-\section{Options}{
-
-\itemize{
-\item \code{hegel.tests}: default number of test cases per property (100).
-\item \code{hegel.seed}: default seed. See \code{\link[=check_property]{check_property()}}.
-}
-}
-
 \seealso{
 Useful links:
 \itemize{

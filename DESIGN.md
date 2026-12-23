@@ -3,7 +3,7 @@
 ## Structure
 
 ```
-check_property()  R: loop, error handling, reporting
+hegel_test()      R: loop, error handling, naming draws
   .Call
 src/bridge.c      C: wrappers, vector building, finalizers
   hegel.h
@@ -23,6 +23,34 @@ closure, so R errors could `longjmp` across Rust frames.
 result. No R code runs inside a libhegel call. `Rf_error()` is only called after
 libhegel returns.
 
+**The API follows Hegel's other frontends.** Hegel's repository has a plan for
+keeping them consistent (`plans/frontend-consistency.md`), and we follow it: a
+test case passed to the test, the same generator names and arguments, the same
+settings, and the same report layout. Where R differs, we follow R:
+
+| Hegel | Here | Why |
+|---|---|---|
+| `gs.integers()` | `gs_integers()` | R has no module aliases, and `text()` is taken |
+| `floats` | `gs_doubles()` | R's type is double |
+| `lists` | `gs_vectors()`, `gs_lists()` | R has both |
+| `fixed_dicts` | `gs_tuples(a = )` | A named list does this job |
+| methods: `g.map(f)` | `gs_map(g, f)` | Works with the pipe |
+| nothing | `allow_na` | Only R has it |
+
+**The engine owns the settings.** Profiles, `hegel.toml`, `HEGEL_*` variables and
+CI detection are all libhegel's. We only pass on what the user set, as text, and
+the engine parses it. There are two exceptions, both for CRAN: the database is off
+unless asked for, and inputs are fixed under `R CMD check` when `NOT_CRAN` isn't
+`true`.
+
+**Output goes through the engine.** Drawn values and notes are sent with
+`hegel_note()`, and the engine decides when to show them. We don't use its pretty
+printer yet: values are printed with `deparse()`.
+
+**The engine's output is stored, then shown.** It calls back from inside its own
+calls, where using R's API could `longjmp` across Rust. The callback only copies
+the text, and R prints it afterwards.
+
 **Vectors are drawn in C.** This avoids several `.Call`s per element. Each
 element is a span, which helps the engine shrink vectors.
 
@@ -35,25 +63,19 @@ value, and failures would shrink to it even when an ordinary value also fails.
 
 **Failures are grouped by the failing call.** The engine shrinks each distinct
 bug separately and needs a stable name for each. Messages often include the
-input, so we use the call in the property's body that failed.
+input, so we use the call in the test's body that failed.
 
-**One bug at a time by default.** Reporting every distinct bug makes the engine run
-700 to 1,000 more calls. A failing `expect_equal()` takes about 14 ms, so that
-would turn 0.2 seconds into 10. `.all_failures = TRUE` turns it on.
+**The test's own condition is raised.** We add the drawn values to its message and
+keep its class, call and source location, so testthat points at the right line.
+
+**Names of draws come from the source.** We look for `x <- tc$draw(...)` in the
+test's body, as Hegel does for Python. Numbering follows Hegel's rules.
 
 **No testthat dependency.** Outcomes are signalled with testthat's condition
 classes. `test_that()` records them, and elsewhere a failure is a normal error.
 
-**Nothing is written to disk.** Hegel stores failures in `./.hegel` by default,
-which CRAN doesn't allow. We turn it off and give a `.reproduce` code instead.
-
-**Fixed inputs on CI and CRAN.** New random inputs would make unrelated changes
-look broken.
-
-**adorn is optional.** `given()` is a thin wrapper over `check_property()`. It
-uses `formals = "replace"`, because a checked property takes no arguments.
-Decorator parameters need fixed names, so `given()` is a function that returns a
-decorator rather than a decorator itself.
+**adorn is optional.** `as_hegel_test()` is a thin wrapper over `hegel_test()`. It
+uses `formals = "replace"`, because the finished test doesn't take a test case.
 
 ## Updating Hegel
 
@@ -70,14 +92,19 @@ header diff.
 - [ ] Explain the `abort`/`exit` symbols, which come from Rust's standard library
 - [ ] Mention the one valgrind report, an invalid read inside the `rustix` crate as it
       looks up the system clock. It isn't in our code and looks like a false positive
-- [ ] Get adorn on CRAN, or move `given()` elsewhere, and remove `Remotes`
+- [ ] Get adorn on CRAN, or move `as_hegel_test()` elsewhere, and remove `Remotes`
 - [ ] Check that the name `hegel` is free, and that the Hegel team are happy with it
 
-## Next
+## Not here yet
 
-1. Factors, dates, date-times and raw vectors
-2. Data frames, with column types and grouping
-3. Strings from a regular expression (libhegel supports this)
-4. Attributes, names and other encodings
-5. Stateful tests (libhegel has a state machine API)
-6. Saving failures between runs, if the user asks for it
+Hegel's other frontends have these, and libhegel supports them:
+
+1. Stateful tests (rules, invariants and pools)
+2. `recursive()` and `deferred()` generators
+3. Dates, times and time zones
+4. `from_lark()`, for text from a grammar
+5. `tc$repeat()`, `tc$clone()` and `tc$set_worker()`
+6. The engine's pretty printer
+7. Sets and dictionaries, if a good R equivalent turns up
+
+And for R itself: factors, data frames, matrices, attributes and other encodings.

@@ -85,6 +85,13 @@ jobs:
           dependencies: ${{ matrix.config.no-adorn && '"hard"' || '"all"' }}
           extra-packages: any::rcmdcheck, any::testthat
           needs: check
+          # Its check for pandoc resolves every dependency, adorn included.
+          install-pandoc: false
+
+      # R CMD check warns if it can't lint configure, and only this image lacks it.
+      - name: Install checkbashisms
+        if: matrix.config.os == 'macos-15-intel'
+        run: brew install checkbashisms
 
       # As for CRAN: R CMD check warns if the build downloads crates.
       - name: Vendor Rust crates
@@ -95,3 +102,8 @@ jobs:
         with:
           upload-snapshots: true
           build_args: 'c("--no-manual")'
+
+      - name: Show install log
+        if: failure()
+        shell: bash
+        run: find check -name '00install.out*' -exec tail -n 60 {} \;

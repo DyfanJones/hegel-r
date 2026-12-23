@@ -1,7 +1,4 @@
 #' @keywords internal
-#' @section Options:
-#' * `hegel.tests`: default number of test cases per property (100).
-#' * `hegel.seed`: default seed. See [check_property()].
 "_PACKAGE"
 
 #' @useDynLib hegel, .registration = TRUE
@@ -14,5 +11,5 @@ NULL
 #' @return A string.
 #' @export
 #' @examples
-#' hegel_version()
-hegel_version <- function() .Call(C_engine_version)
+#' engine_version()
+engine_version <- function() .Call(C_engine_version)
