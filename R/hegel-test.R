@@ -46,11 +46,11 @@
 #' # Always try a case you know is tricky
 #' hegel_test(
 #'   function(tc) {
-#'     x <- tc$draw(gs_doubles())
-#'     stopifnot(identical(as.double(format(x, digits = 17)), x))
+#'     x <- tc$draw(gs_vectors(gs_integers()))
+#'     stopifnot(length(sort(x)) == length(x))
 #'   },
 #'   test_cases = 200,
-#'   explicit_test_cases = list(list(x = 0.1 + 0.2))
+#'   explicit_test_cases = list(list(x = integer()))
 #' )
 hegel_test <- function(test_fn, ..., settings = NULL, reproduce_failure = NULL,
                        explicit_test_cases = list()) {
