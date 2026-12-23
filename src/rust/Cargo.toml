@@ -1,0 +1,18 @@
+[package]
+name = "hegelr"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.86"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+# Pinned exactly: the C ABI is in beta. src/hegel.h must match this version.
+hegeltest-c = "=0.53.10"
+
+[profile.release]
+# A panic can't unwind through C, so abort either way and save the size.
+panic = "abort"
+strip = "debuginfo"

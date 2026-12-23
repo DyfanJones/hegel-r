@@ -1,0 +1,4 @@
+configure text eol=lf
+configure.win text eol=lf
+*.sh text eol=lf
+*.in text eol=lf

@@ -1,0 +1,12 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^\.github$
+^DESIGN\.md$
+^tools/update-hegel\.sh$
+^tools/vendor\.sh$
+^src/rust/target$
+^src/rust/vendor$
+^src/Makevars$
+^src/Makevars\.win$
+^src/.*\.(o|so|dll|a)$
+^\.hegel$

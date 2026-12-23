@@ -1,0 +1,28 @@
+Package: hegel
+Title: Property-Based Testing Built on the 'Hegel' Engine
+Version: 0.0.0.9000
+Authors@R: c(
+    person("Dyfan", "Jones", , "dyfan.r.jones@gmail.com", role = c("aut", "cre")),
+    person("Antithesis, LLC", role = c("ctb", "cph"),
+           comment = "Hegel engine (libhegel) and src/hegel.h")
+  )
+Description: Property-based testing for R. State a property that should hold
+    for all inputs, and the package generates test cases, looks for a
+    counterexample and shrinks it to a minimal failing example. Generation and
+    shrinking are done by 'Hegel' <https://hegel.dev>, a 'Rust' engine derived
+    from the 'Hypothesis' library for 'Python'. Generators cover R's own edge
+    cases, such as missing values and zero-length vectors, and failures are
+    reported as 'testthat' expectations.
+License: MIT + file LICENSE
+URL: https://github.com/DyfanJones/hegel-r
+BugReports: https://github.com/DyfanJones/hegel-r/issues
+Depends: R (>= 4.1.0)
+Suggests:
+    adorn,
+    testthat (>= 3.0.0)
+Remotes: DyfanJones/adorn
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+SystemRequirements: Cargo (Rust's package manager), rustc (>= 1.86)
+RoxygenNote: 7.3.1

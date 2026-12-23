@@ -1,0 +1,27 @@
+RUST_DIR = rust
+TARGET_DIR = $(RUST_DIR)/target
+STATLIB = $(TARGET_DIR)/release/libhegelr.a
+
+PKG_LIBS = $(STATLIB) @LIBS@
+
+all: $(SHLIB) clean_rust
+
+.PHONY: all clean_rust
+
+$(SHLIB): $(STATLIB)
+
+# With vendor.tar.xz present (CRAN tarballs, see tools/vendor.sh) the build is
+# offline. Otherwise the locked crates come from crates.io.
+$(STATLIB):
+	export PATH="$(PATH):$(HOME)/.cargo/bin" && \
+	if [ -f $(RUST_DIR)/vendor.tar.xz ]; then \
+	  export CARGO_HOME="`pwd`/$(RUST_DIR)/.cargo" && \
+	  mkdir -p "$$CARGO_HOME" && \
+	  (cd $(RUST_DIR) && xz -dc vendor.tar.xz | tar xf - && cp vendor-config.toml .cargo/config.toml) && \
+	  OFFLINE=--offline; \
+	fi && \
+	cargo build --release --locked $$OFFLINE -j 2 \
+	  --manifest-path $(RUST_DIR)/Cargo.toml --target-dir $(TARGET_DIR)
+
+clean_rust: $(SHLIB)
+	rm -rf $(TARGET_DIR) $(RUST_DIR)/vendor $(RUST_DIR)/.cargo
