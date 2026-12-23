@@ -1,21 +1,53 @@
-# A generator has:
-#   do_draw(tc)  makes a value
-#   label()      identifies it to the shrinker (a hash, worked out on first use)
-#   ptype        a zero-length example of the vectors it makes, if known
-#   fast         how to draw a whole vector of these in C, if possible
-new_generator <- function(name, do_draw, ptype = NULL, fast = NULL) {
-  force(do_draw)
-  hash <- NULL
-  structure(
-    list(
-      name = name, do_draw = do_draw, ptype = ptype, fast = fast,
-      label = function() {
-        if (is.null(hash)) hash <<- .Call(C_label, paste0("hegel.", name))
-        hash
-      }
-    ),
-    class = "hegel_generator"
-  )
+#' Make your own kind of generator
+#'
+#' A generator is an S3 object: a list of fields that say what to draw, with a
+#' class of its own on top of `hegel_generator`. The `do_draw()` method for that
+#' class does the drawing.
+#'
+#' Most of the time you don't need this. [gs_composite()] turns a function into a
+#' generator in one step. Write a class when you want something with named
+#' options that you, or others, can look at and reuse.
+#'
+#' In a package, register the method with `@export` (roxygen2) or `S3method()` in
+#' `NAMESPACE`. In a test file, use `registerS3method()`, as R doesn't look for
+#' methods there.
+#'
+#' @param class Name of the class.
+#' @param ... Named fields.
+#' @param name Short name, used to print the generator and to help the shrinker
+#'   tell generators apart.
+#' @param ptype If it makes vectors, an empty vector of the same type. This lets
+#'   [gs_vectors()] make empty vectors.
+#' @param generator A generator.
+#' @param tc A [test case][test_case]. Use `tc$draw()` to draw from other
+#'   generators. Those draws aren't shown on their own, as they are part of the
+#'   value you return.
+#' @return `new_generator()` returns a generator. `do_draw()` returns a value.
+#' @export
+#' @examples
+#' gs_dice <- function(n, sides = 6) {
+#'   new_generator("dice", n = n, sides = sides, ptype = integer())
+#' }
+#' do_draw.dice <- function(generator, tc) {
+#'   rolls <- gs_integers(1, generator$sides)
+#'   sum(tc$draw(gs_vectors(rolls, generator$n, generator$n)))
+#' }
+#' registerS3method("do_draw", "dice", do_draw.dice)
+#'
+#' hegel_examples(gs_dice(2), 3)
+new_generator <- function(class, ..., name = class, ptype = NULL) {
+  out <- list(..., name = name, ptype = ptype)
+  class(out) <- c(class, "hegel_generator")
+  out
+}
+
+#' @rdname new_generator
+#' @export
+do_draw <- function(generator, tc) UseMethod("do_draw")
+
+#' @export
+do_draw.default <- function(generator, tc) {
+  invalid_argument("There is no `do_draw()` method for <", class(generator)[[1L]], ">.")
 }
 
 #' @export
@@ -24,15 +56,45 @@ print.hegel_generator <- function(x, ...) {
   invisible(x)
 }
 
-# A generator of single values that C can also draw as whole vectors.
-element_generator <- function(name, kind, ptype, min = 0, max = 0, allow_na = FALSE, nan = FALSE,
-                              inf = FALSE, exclude_min = FALSE, exclude_max = FALSE,
-                              subnormal = TRUE, p = 0.5, strings = function() NULL) {
-  flags <- c(check_flag(allow_na, "allow_na"), nan, inf, exclude_min, exclude_max, subnormal)
-  fast <- function(tc, size) {
-    or_stop(.Call(C_draw_vector, tc$handle, kind, min, max, size, flags, p, strings()))
+# Labels identify a generator to the shrinker. They are hashes of its name, kept
+# so that each is worked out once.
+labels <- new.env(parent = emptyenv())
+
+label_of <- function(name) {
+  label <- labels[[name]]
+  if (is.null(label)) {
+    label <- .Call(C_label, paste0("hegel.", name))
+    assign(name, label, envir = labels)
   }
-  new_generator(name, function(tc) fast(tc, c(1, 1)), ptype = ptype, fast = fast)
+  label
+}
+
+# A generator of single values that C can also draw as whole vectors.
+#   flags  allow NA, NaN, infinity; exclude min, max; allow subnormal numbers
+element_generator <- function(name, kind, ptype, min = 0, max = 0, allow_na = FALSE,
+                              nan = FALSE, inf = FALSE, exclude_min = FALSE,
+                              exclude_max = FALSE, subnormal = TRUE, p = 0.5, strings = NULL) {
+  new_generator(
+    "hegel_element", name = name, ptype = ptype, kind = kind, min = min, max = max,
+    flags = c(check_flag(allow_na, "allow_na"), nan, inf, exclude_min, exclude_max, subnormal),
+    p = p, strings = strings
+  )
+}
+
+draw_elements <- function(g, tc, size) {
+  strings <- if (!is.null(g$strings)) string_handle(g$strings)
+  or_stop(.Call(C_draw_vector, tc$handle, g$kind, g$min, g$max, size, g$flags, g$p, strings))
+}
+
+#' @export
+do_draw.hegel_element <- function(generator, tc) draw_elements(generator, tc, c(1, 1))
+
+# One whole number from `min` to `max`, which shrinks towards `min`.
+draw_whole <- function(tc, min, max) {
+  or_stop(.Call(
+    C_draw_vector, tc$handle, 0L, min, max, c(1, 1),
+    c(FALSE, FALSE, FALSE, FALSE, FALSE, TRUE), 0.5, NULL
+  ))
 }
 
 #' Numbers and logical values
@@ -115,26 +177,36 @@ gs_weighted_booleans <- function(p, allow_na = FALSE) {
   element_generator("weighted_booleans", 2L, logical(), allow_na = allow_na, p = p)
 }
 
-# Build the engine's string generator on first use, and again if needed: pointers
-# don't survive saving a generator, or storing one in a package.
-string_handle <- function(build) {
-  handle <- NULL
-  function() {
-    if (!.Call(C_is_live, handle)) handle <<- engine_call(build())
-    handle
-  }
-}
-
-string_generator <- function(name, build, allow_na = FALSE) {
-  strings <- string_handle(build)
+# The engine's string generators are pointers, which don't survive saving a
+# generator or storing one in a package. So a generator keeps the call that makes
+# its pointer, and makes it again if it's gone.
+new_strings <- function(...) {
+  out <- new.env(parent = emptyenv())
+  out$args <- list(...)
+  out$pointer <- NULL
   # Report bad arguments now, not when a test runs.
-  strings()
-  out <- element_generator(name, 3L, character(), allow_na = allow_na, strings = strings)
-  out$strings <- strings
+  string_handle(out)
   out
 }
 
-text_builder <- function(size, codec, min_codepoint, max_codepoint, categories, exclude_categories,
+string_handle <- function(strings) {
+  if (!.Call(C_is_live, strings$pointer)) {
+    args <- strings$args
+    strings$pointer <- engine_call(switch(
+      args[[1L]],
+      text = do.call(.Call, c(list(C_text_generator), args[-1L])),
+      regex = .Call(C_regex_generator, args[[2L]], args[[3L]], string_handle(args[[4L]])),
+      net = .Call(C_net_generator, args[[2L]], args[[3L]])
+    ))
+  }
+  strings$pointer
+}
+
+string_generator <- function(name, strings, allow_na = FALSE) {
+  element_generator(name, 3L, character(), allow_na = allow_na, strings = strings)
+}
+
+text_strings <- function(size, codec, min_codepoint, max_codepoint, categories, exclude_categories,
                          include_characters, exclude_characters) {
   if (!is.null(codec)) check_string(codec, "codec")
   # From codepoint 1: R strings can't contain NUL.
@@ -142,13 +214,10 @@ text_builder <- function(size, codec, min_codepoint, max_codepoint, categories, 
     max(1, if (is.null(min_codepoint)) 1 else check_number(min_codepoint, "min_codepoint")),
     if (is.null(max_codepoint)) 4294967295 else check_number(max_codepoint, "max_codepoint")
   )
-  chars <- function(x) paste(x, collapse = "")
-  function() {
-    .Call(
-      C_text_generator, size, codec, codepoints, categories, exclude_categories,
-      chars(include_characters), chars(exclude_characters)
-    )
-  }
+  new_strings(
+    "text", size, codec, codepoints, categories, exclude_categories,
+    paste(include_characters, collapse = ""), paste(exclude_characters, collapse = "")
+  )
 }
 
 #' Strings and raw vectors
@@ -204,9 +273,9 @@ gs_text <- function(alphabet = NULL, min_size = 0, max_size = NULL, codec = NULL
     categories <- character()
     include_characters <- alphabet
   }
-  build <- text_builder(size, codec, min_codepoint, max_codepoint, categories, exclude_categories,
-                        include_characters, exclude_characters)
-  string_generator("text", build, allow_na)
+  strings <- text_strings(size, codec, min_codepoint, max_codepoint, categories,
+                          exclude_categories, include_characters, exclude_characters)
+  string_generator("text", strings, allow_na)
 }
 
 #' @rdname gs_strings
@@ -214,9 +283,9 @@ gs_text <- function(alphabet = NULL, min_size = 0, max_size = NULL, codec = NULL
 gs_characters <- function(codec = NULL, min_codepoint = NULL, max_codepoint = NULL,
                           categories = NULL, exclude_categories = NULL,
                           include_characters = NULL, exclude_characters = NULL) {
-  build <- text_builder(c(1, 1), codec, min_codepoint, max_codepoint, categories,
-                        exclude_categories, include_characters, exclude_characters)
-  string_generator("characters", build)
+  strings <- text_strings(c(1, 1), codec, min_codepoint, max_codepoint, categories,
+                          exclude_categories, include_characters, exclude_characters)
+  string_generator("characters", strings)
 }
 
 #' @rdname gs_strings
@@ -226,29 +295,34 @@ gs_from_regex <- function(regex, fullmatch = TRUE, alphabet = NULL) {
   check_flag(fullmatch, "fullmatch")
   # Always given an alphabet, so that it can't include NUL.
   letters <- if (is.null(alphabet)) gs_text() else gs_text(alphabet)
-  string_generator("from_regex", function() .Call(C_regex_generator, regex, fullmatch, letters$strings()))
+  string_generator("from_regex", new_strings("regex", regex, fullmatch, letters$strings))
 }
 
 #' @rdname gs_strings
 #' @export
 gs_binary <- function(min_size = 0, max_size = NULL) {
   size <- check_sizes(min_size, max_size)
-  new_generator("binary", function(tc) or_stop(.Call(C_draw_bytes, tc$handle, size)))
+  new_generator("hegel_binary", size = size, name = "binary")
+}
+
+#' @export
+do_draw.hegel_binary <- function(generator, tc) {
+  or_stop(.Call(C_draw_bytes, tc$handle, generator$size))
 }
 
 #' @rdname gs_strings
 #' @export
-gs_emails <- function() string_generator("emails", function() .Call(C_net_generator, 0L, 0))
+gs_emails <- function() string_generator("emails", new_strings("net", 0L, 0))
 
 #' @rdname gs_strings
 #' @export
-gs_urls <- function() string_generator("urls", function() .Call(C_net_generator, 1L, 0))
+gs_urls <- function() string_generator("urls", new_strings("net", 1L, 0))
 
 #' @rdname gs_strings
 #' @export
 gs_domains <- function(max_length = 255) {
   max_length <- check_number(max_length, "max_length")
-  string_generator("domains", function() .Call(C_net_generator, 2L, max_length))
+  string_generator("domains", new_strings("net", 2L, max_length))
 }
 
 #' @rdname gs_strings
@@ -256,12 +330,15 @@ gs_domains <- function(max_length = 255) {
 gs_ip_addresses <- function(v = NULL) {
   if (is.null(v)) return(gs_one_of(gs_ip_addresses(4), gs_ip_addresses(6)))
   if (!is_whole(v) || !v %in% c(4, 6)) invalid_argument("`v` must be 4, 6 or NULL.")
-  new_generator("ip_addresses", ptype = character(), do_draw = function(tc) {
-    bytes <- or_stop(.Call(C_draw_fixed_bytes, tc$handle, as.integer(v), NULL))
-    if (v == 4) return(paste(as.integer(bytes), collapse = "."))
-    hex <- as.character(bytes)
-    paste(paste0(hex[c(TRUE, FALSE)], hex[c(FALSE, TRUE)]), collapse = ":")
-  })
+  new_generator("hegel_ip_addresses", v = as.integer(v), name = "ip_addresses", ptype = character())
+}
+
+#' @export
+do_draw.hegel_ip_addresses <- function(generator, tc) {
+  bytes <- or_stop(.Call(C_draw_fixed_bytes, tc$handle, generator$v, NULL))
+  if (generator$v == 4L) return(paste(as.integer(bytes), collapse = "."))
+  hex <- as.character(bytes)
+  paste(paste0(hex[c(TRUE, FALSE)], hex[c(FALSE, TRUE)]), collapse = ":")
 }
 
 #' @rdname gs_strings
@@ -270,11 +347,17 @@ gs_uuids <- function(version = NULL) {
   if (!is.null(version) && !(is_whole(version) && version %in% 1:5)) {
     invalid_argument("`version` must be from 1 to 5, or NULL.")
   }
-  version <- if (!is.null(version)) as.integer(version)
-  new_generator("uuids", ptype = character(), do_draw = function(tc) {
-    hex <- paste(as.character(or_stop(.Call(C_draw_fixed_bytes, tc$handle, 0L, version))), collapse = "")
-    paste(substring(hex, c(1, 9, 13, 17, 21), c(8, 12, 16, 20, 32)), collapse = "-")
-  })
+  new_generator(
+    "hegel_uuids", version = if (!is.null(version)) as.integer(version),
+    name = "uuids", ptype = character()
+  )
+}
+
+#' @export
+do_draw.hegel_uuids <- function(generator, tc) {
+  bytes <- or_stop(.Call(C_draw_fixed_bytes, tc$handle, 0L, generator$version))
+  hex <- paste(as.character(bytes), collapse = "")
+  paste(substring(hex, c(1, 9, 13, 17, 21), c(8, 12, 16, 20, 32)), collapse = "-")
 }
 
 #' Vectors, lists and samples
@@ -317,18 +400,24 @@ gs_vectors <- function(elements, min_size = 0, max_size = NULL, unique = FALSE, 
       "Give `ptype`, such as `ptype = character()`, or set `min_size` to 1 or more."
     )
   }
-  name <- sprintf("vectors(%s)", elements$name)
-  if (!is.null(elements$fast) && !unique) {
-    return(new_generator(name, function(tc) elements$fast(tc, size), ptype = ptype))
+  new_generator(
+    "hegel_vectors", elements = elements, size = size, unique = unique,
+    name = paste0("vectors(", elements$name, ")"), ptype = ptype
+  )
+}
+
+#' @export
+do_draw.hegel_vectors <- function(generator, tc) {
+  elements <- generator$elements
+  if (!generator$unique && inherits(elements, "hegel_element")) {
+    return(draw_elements(elements, tc, generator$size))
   }
-  new_generator(name, ptype = ptype, do_draw = function(tc) {
-    values <- draw_collection(tc, elements, size, unique)
-    if (length(values) == 0L) return(ptype)
-    if (!all(lengths(values) == 1L)) {
-      invalid_argument("`gs_vectors()` needs elements of length one. Use `gs_lists()` for others.")
-    }
-    do.call(c, values)
-  })
+  values <- draw_collection(tc, elements, generator$size, generator$unique)
+  if (length(values) == 0L) return(generator$ptype)
+  if (!all(lengths(values) == 1L)) {
+    invalid_argument("`gs_vectors()` needs elements of length one. Use `gs_lists()` for others.")
+  }
+  do.call(c, values)
 }
 
 #' @rdname gs_collections
@@ -337,9 +426,15 @@ gs_lists <- function(elements, min_size = 0, max_size = NULL, unique = FALSE) {
   check_generator(elements, "elements")
   size <- check_sizes(min_size, max_size)
   check_flag(unique, "unique")
-  new_generator(sprintf("lists(%s)", elements$name), ptype = list(), do_draw = function(tc) {
-    draw_collection(tc, elements, size, unique)
-  })
+  new_generator(
+    "hegel_lists", elements = elements, size = size, unique = unique,
+    name = paste0("lists(", elements$name, ")")
+  )
+}
+
+#' @export
+do_draw.hegel_lists <- function(generator, tc) {
+  draw_collection(tc, generator$elements, generator$size, generator$unique)
 }
 
 draw_collection <- function(tc, elements, size, unique) {
@@ -363,7 +458,12 @@ draw_collection <- function(tc, elements, size, unique) {
 gs_tuples <- function(...) {
   gens <- list(...)
   for (g in gens) check_generator(g, "...")
-  new_generator("tuples", function(tc) lapply(gens, function(g) draw_in_span(tc, g)))
+  new_generator("hegel_tuples", elements = gens, name = "tuples")
+}
+
+#' @export
+do_draw.hegel_tuples <- function(generator, tc) {
+  lapply(generator$elements, function(g) draw_in_span(tc, g))
 }
 
 check_elements <- function(x, allow_empty = TRUE) {
@@ -377,17 +477,21 @@ check_elements <- function(x, allow_empty = TRUE) {
 #' @rdname gs_collections
 #' @export
 gs_permutations <- function(elements) {
-  n <- length(check_elements(elements))
-  new_generator("permutations", function(tc) {
-    index <- seq_len(n)
-    # Swapping with itself is the simplest choice, so this shrinks to the
-    # original order.
-    for (i in seq_len(max(n - 1L, 0L))) {
-      j <- i + gs_integers(0L, n - i)$do_draw(tc)
-      index[c(i, j)] <- index[c(j, i)]
-    }
-    elements[index]
-  })
+  check_elements(elements)
+  new_generator("hegel_permutations", elements = elements, name = "permutations")
+}
+
+#' @export
+do_draw.hegel_permutations <- function(generator, tc) {
+  n <- length(generator$elements)
+  index <- seq_len(n)
+  # Swapping with itself is the simplest choice, so this shrinks to the original
+  # order.
+  for (i in seq_len(max(n - 1L, 0L))) {
+    j <- i + draw_whole(tc, 0, n - i)
+    index[c(i, j)] <- index[c(j, i)]
+  }
+  generator$elements[index]
 }
 
 sample_generator <- function(name, elements, min_size, max_size, unique, sorted) {
@@ -399,10 +503,13 @@ sample_generator <- function(name, elements, min_size, max_size, unique, sorted)
   }
   if (n == 0L) return(gs_just(elements))
   index <- gs_vectors(gs_integers(1L, n), size[[1L]], size[[2L]], unique = unique)
-  new_generator(name, function(tc) {
-    i <- index$do_draw(tc)
-    elements[if (sorted) sort(i) else i]
-  })
+  new_generator("hegel_samples", elements = elements, index = index, sorted = sorted, name = name)
+}
+
+#' @export
+do_draw.hegel_samples <- function(generator, tc) {
+  i <- do_draw(generator$index, tc)
+  generator$elements[if (generator$sorted) sort(i) else i]
 }
 
 #' @rdname gs_collections
@@ -465,22 +572,38 @@ NULL
 #' @rdname gs_combinators
 #' @export
 gs_just <- function(value) {
-  force(value)
-  new_generator("just", function(tc) value, ptype = if (is.atomic(value)) value[0L])
+  new_generator(
+    "hegel_just", value = value, name = "just", ptype = if (is.atomic(value)) value[0L]
+  )
 }
+
+#' @export
+do_draw.hegel_just <- function(generator, tc) generator$value
 
 #' @rdname gs_combinators
 #' @export
-gs_none <- function() new_generator("none", function(tc) NULL)
+gs_none <- function() new_generator("hegel_just", value = NULL, name = "none")
 
 #' @rdname gs_combinators
 #' @export
 gs_sampled_from <- function(elements) {
   check_elements(elements, allow_empty = FALSE)
-  index <- gs_integers(1L, length(elements))
   new_generator(
-    "sampled_from", function(tc) elements[[index$do_draw(tc)]],
+    "hegel_sampled_from", elements = elements, name = "sampled_from",
     ptype = if (is.atomic(elements)) elements[0L]
+  )
+}
+
+#' @export
+do_draw.hegel_sampled_from <- function(generator, tc) {
+  generator$elements[[draw_whole(tc, 1, length(generator$elements))]]
+}
+
+new_one_of <- function(gens, name) {
+  ptypes <- unique(lapply(gens, function(g) g$ptype))
+  new_generator(
+    "hegel_one_of", generators = gens, name = name,
+    ptype = if (length(ptypes) == 1L) ptypes[[1L]]
   )
 }
 
@@ -490,28 +613,32 @@ gs_one_of <- function(...) {
   gens <- list(...)
   if (length(gens) == 0L) invalid_argument("Give at least one generator.")
   for (g in gens) check_generator(g, "...")
-  index <- gs_integers(1L, length(gens))
-  ptypes <- unique(lapply(gens, function(g) g$ptype))
-  new_generator(
-    "one_of", function(tc) draw_in_span(tc, gens[[index$do_draw(tc)]]),
-    ptype = if (length(ptypes) == 1L) ptypes[[1L]]
-  )
+  new_one_of(gens, "one_of")
+}
+
+#' @export
+do_draw.hegel_one_of <- function(generator, tc) {
+  gens <- generator$generators
+  draw_in_span(tc, gens[[draw_whole(tc, 1, length(gens))]])
 }
 
 #' @rdname gs_combinators
 #' @export
 gs_optional <- function(generator) {
-  out <- gs_one_of(gs_none(), check_generator(generator, "generator"))
-  new_generator("optional", out$do_draw)
+  new_one_of(list(gs_none(), check_generator(generator, "generator")), "optional")
 }
 
 #' @rdname gs_combinators
 #' @export
 gs_map <- function(generator, f) {
   check_generator(generator, "generator")
-  f <- match.fun(f)
-  new_generator(sprintf("map(%s)", generator$name), function(tc) f(draw_in_span(tc, generator)))
+  new_generator(
+    "hegel_map", source = generator, f = match.fun(f), name = paste0("map(", generator$name, ")")
+  )
 }
+
+#' @export
+do_draw.hegel_map <- function(generator, tc) generator$f(draw_in_span(tc, generator$source))
 
 # HEGEL_FILTER_ATTEMPTS in src/hegel.h.
 FILTER_ATTEMPTS <- 3L
@@ -520,47 +647,70 @@ FILTER_ATTEMPTS <- 3L
 #' @export
 gs_filter <- function(generator, predicate) {
   check_generator(generator, "generator")
-  predicate <- match.fun(predicate)
-  attempt <- gs_just(NULL)
+  predicates <- list(match.fun(predicate))
+  # A chain of filters is one filter, with one set of attempts.
+  if (inherits(generator, "hegel_filter")) {
+    predicates <- c(generator$predicates, predicates)
+    generator <- generator$source
+  }
   new_generator(
-    sprintf("filter(%s)", generator$name), ptype = generator$ptype,
-    do_draw = function(tc) {
-      for (i in seq_len(FILTER_ATTEMPTS)) {
-        or_stop(.Call(C_span_start, tc$handle, attempt$label()))
-        value <- draw_in_span(tc, generator)
-        keep <- isTRUE(predicate(value))
-        or_stop(.Call(C_span_stop, tc$handle, !keep))
-        if (keep) return(value)
-      }
-      tc$reject()
-    }
+    "hegel_filter", source = generator, predicates = predicates,
+    name = paste0("filter(", generator$name, ")"), ptype = generator$ptype
   )
+}
+
+#' @export
+do_draw.hegel_filter <- function(generator, tc) {
+  for (i in seq_len(FILTER_ATTEMPTS)) {
+    or_stop(.Call(C_span_start, tc$handle, label_of("filter_attempt")))
+    value <- draw_in_span(tc, generator$source)
+    keep <- TRUE
+    for (predicate in generator$predicates) {
+      keep <- isTRUE(predicate(value))
+      if (!keep) break
+    }
+    or_stop(.Call(C_span_stop, tc$handle, !keep))
+    if (keep) return(value)
+  }
+  tc$reject()
 }
 
 #' @rdname gs_combinators
 #' @export
 gs_flat_map <- function(generator, f) {
   check_generator(generator, "generator")
-  f <- match.fun(f)
-  new_generator(sprintf("flat_map(%s)", generator$name), function(tc) {
-    draw_in_span(tc, check_generator(f(draw_in_span(tc, generator)), "f()"))
-  })
+  new_generator(
+    "hegel_flat_map", source = generator, f = match.fun(f),
+    name = paste0("flat_map(", generator$name, ")")
+  )
+}
+
+#' @export
+do_draw.hegel_flat_map <- function(generator, tc) {
+  draw_in_span(tc, check_generator(generator$f(draw_in_span(tc, generator$source)), "f()"))
 }
 
 #' @rdname gs_combinators
 #' @export
 gs_composite <- function(fn) {
-  fn <- match.fun(fn)
-  # Draws made in here aren't shown: tc only shows its outermost draw.
-  new_generator("composite", function(tc) fn(tc))
+  new_generator("hegel_composite", fn = match.fun(fn), name = "composite")
 }
+
+# Draws made in `fn` aren't shown: tc only shows its outermost draw.
+#' @export
+do_draw.hegel_composite <- function(generator, tc) generator$fn(tc)
 
 #' @rdname gs_combinators
 #' @export
 gs_builds <- function(target, ...) {
-  target <- match.fun(target)
-  arguments <- gs_tuples(...)
-  new_generator("builds", function(tc) do.call(target, arguments$do_draw(tc)))
+  new_generator(
+    "hegel_builds", target = match.fun(target), arguments = gs_tuples(...), name = "builds"
+  )
+}
+
+#' @export
+do_draw.hegel_builds <- function(generator, tc) {
+  do.call(generator$target, do_draw(generator$arguments, tc))
 }
 
 #' See what a generator makes

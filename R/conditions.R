@@ -8,10 +8,9 @@ STATUS_FAILED <- 3L
 # `stop_test`: the engine ran out of choices. `assume_failed`: the case was
 # rejected.
 case_signal <- function(class) {
-  structure(
-    class = c(class, "hegel_case_signal", "error", "condition"),
-    list(message = "The test case has ended. Let this condition through.", call = NULL)
-  )
+  out <- list(message = "The test case has ended. Let this condition through.", call = NULL)
+  class(out) <- c(class, "hegel_case_signal", "error", "condition")
+  out
 }
 
 # The bridge returns NULL when the engine wants the test case to stop, and a
@@ -23,10 +22,9 @@ or_stop <- function(x) {
 }
 
 hegel_error <- function(message, class) {
-  stop(structure(
-    class = c(class, "hegel_error", "error", "condition"),
-    list(message = message, call = NULL)
-  ))
+  out <- list(message = message, call = NULL)
+  class(out) <- c(class, "hegel_error", "error", "condition")
+  stop(out)
 }
 
 invalid_argument <- function(...) hegel_error(paste0(...), "hegel_invalid_argument")
@@ -44,14 +42,13 @@ signal_expectation <- function(exp) {
 }
 
 new_expectation <- function(type, message, class = NULL) {
-  structure(
-    # testthat reads the outcome from the first class.
-    class = c(
-      paste0("expectation_", type), "expectation", class,
-      if (type == "failure") "error", "condition"
-    ),
-    list(message = message, call = NULL, srcref = NULL, trace = NULL)
+  out <- list(message = message, call = NULL, srcref = NULL, trace = NULL)
+  # testthat reads the outcome from the first class.
+  class(out) <- c(
+    paste0("expectation_", type), "expectation", class,
+    if (type == "failure") "error", "condition"
   )
+  out
 }
 
 muffle_expectation <- function(e) {

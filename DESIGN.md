@@ -55,6 +55,12 @@ the text, and R prints it afterwards.
 exports every symbol in the Rust library. That pulls in imports for about 40
 Windows DLLs, some of which don't exist, and the package fails to load.
 
+**Generators are S3 objects.** Each kind has a class, its options as fields, and a
+`do_draw()` method, like the classes in Hegel's Python frontend. Packages can add
+their own. S7 was the other choice, but tests often build generators inside the
+test function, once per test case. Building one takes about 1 µs in S3 and 90 µs in
+S7.
+
 **Vectors are drawn in C.** This avoids several `.Call`s per element. Each
 element is a span, which helps the engine shrink vectors.
 

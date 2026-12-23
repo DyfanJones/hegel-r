@@ -143,3 +143,27 @@ test_that("arguments are checked", {
 test_that("generators print", {
   expect_output(print(gs_vectors(gs_integers())), "vectors(integers)", fixed = TRUE)
 })
+
+test_that("generators can be extended", {
+  registerS3method("do_draw", "dice", function(generator, tc) {
+    sum(tc$draw(gs_vectors(gs_integers(1, generator$sides), generator$n, generator$n)))
+  }, envir = asNamespace("hegel"))
+  dice <- new_generator("dice", n = 2, sides = 6, ptype = integer())
+  expect_setequal(unlist(sample_of(dice)), 2:12)
+  expect_true(0L %in% lengths(sample_of(gs_vectors(dice))))
+  # Only the finished value is shown.
+  msg <- failure_message(function(tc) {
+    roll <- tc$draw(dice)
+    stop("END")
+  }, print_blob = FALSE)
+  expect_equal(msg, "roll <- 2L\nEND")
+  expect_error(sample_of(new_generator("nothing")), "no `do_draw()` method", fixed = TRUE)
+})
+
+test_that("chained filters are one filter", {
+  even <- function(x) x %% 2L == 0L
+  gen <- gs_integers() |> gs_filter(even) |> gs_filter(function(x) x > 0L)
+  expect_length(gen$predicates, 2)
+  x <- unlist(sample_of(gen))
+  expect_true(length(x) > 0 && all(even(x) & x > 0L))
+})

@@ -122,8 +122,8 @@ print.hegel_test_case <- function(x, ...) {
 }
 
 draw_in_span <- function(tc, generator) {
-  or_stop(.Call(C_span_start, tc$handle, generator$label()))
-  value <- generator$do_draw(tc)
+  or_stop(.Call(C_span_start, tc$handle, label_of(generator$name)))
+  value <- do_draw(generator, tc)
   or_stop(.Call(C_span_stop, tc$handle, FALSE))
   value
 }

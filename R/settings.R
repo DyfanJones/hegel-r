@@ -55,7 +55,8 @@ hegel_settings <- function(test_cases = NULL, seed = NULL, derandomize = NULL, d
   values <- values[!vapply(values, is.null, NA)]
   values <- vapply(names(values), function(n) setting_text(values[[n]], n), "")
   if (!is.null(profile)) check_string(profile, "profile")
-  out <- structure(list(values = values, profile = profile), class = "hegel_settings")
+  out <- list(values = values, profile = profile)
+  class(out) <- "hegel_settings"
   # Check the values now, not when a test runs.
   resolve_settings(out)
   out
