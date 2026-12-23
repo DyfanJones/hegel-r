@@ -50,6 +50,11 @@ jobs:
           extra-packages: any::rcmdcheck
           needs: check
 
+      # As for CRAN: R CMD check warns if the build downloads crates.
+      - name: Vendor Rust crates
+        shell: bash
+        run: tools/vendor.sh
+
       - uses: r-lib/actions/check-r-package@v2
         with:
           upload-snapshots: true

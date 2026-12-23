@@ -44,7 +44,8 @@ test_that("my_sort() keeps every element", {
 #> Property failed. Smallest failing input found:
 #>   x = c(0L, 0L)
 #> Error:
-#>   `my_sort(x)` has length 1, not length 2.
+#>   Expected `my_sort(x)` to have length 2.
+#>   Actual length: 1.
 #> Replay it with `.reproduce = "..."`.
 ```
 

@@ -159,7 +159,7 @@ run_property <- function(property, gens, tests, seed, reproduce, all_failures) {
             NULL
           },
           # testthat would otherwise count every case as an expectation.
-          expectation_success = function(e) invokeRestart("continue_test"),
+          expectation_success = muffle_expectation,
           warning = function(w) {
             key <- conditionMessage(w)
             if (is.null(warnings[[key]]) && nzchar(key)) warnings[[key]] <<- w

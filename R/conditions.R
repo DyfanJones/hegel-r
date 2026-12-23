@@ -31,8 +31,16 @@ signal_expectation <- function(type, message) {
   )
   withRestarts(
     if (type == "failure") stop(exp) else signalCondition(exp),
+    muffle_expectation = function(e) NULL,
+    # The name used before testthat 3.3.0.
     continue_test = function(e) NULL
   )
+}
+
+muffle_expectation <- function(e) {
+  for (name in c("muffle_expectation", "continue_test")) {
+    if (!is.null(findRestart(name, e))) invokeRestart(name)
+  }
 }
 
 #' Discard test cases that don't meet a precondition
