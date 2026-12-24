@@ -38,6 +38,7 @@ test_that("values can be pasted back into R", {
   values <- c(sample_of(gs_anything(), 1000), list(
     list(a = 1L, "b c" = as.Date("2026-01-01"), list(NULL, "x\u0001\U{0393b7}")),
     c(a = "\u0001\U{0393b7}", b = NA), c(a = "x"), matrix("\u0001\U{0393b7}"), matrix(list(1, 2)),
+    "\U0001f600\u0080", list("\U0001f600", "\U0001f600\n"),
     structure(list(1, "\u0001\U{0393b7}"), names = c("", "")), list(), data.frame(row.names = 1:3)
   ))
   codes <- vapply(values, format_value, "")

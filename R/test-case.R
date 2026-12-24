@@ -238,6 +238,8 @@ quote_text <- function(s) {
   known <- c("\\" = "\\\\", "\"" = "\\\"", "\n" = "\\n", "\t" = "\\t", "\r" = "\\r")
   escape <- code < 32L | code == 127L |
     (code > 127L & (!l10n_info()[["UTF-8"]] | grepl("^[\\p{Z}\\p{C}]", chars, perl = TRUE)))
+  # R on Windows can't read a string with both an escape and one of these as itself.
+  if (any(escape & !chars %in% names(known))) escape <- escape | code > 65535L
   out <- ifelse(escape, sprintf(ifelse(code > 65535L, "\\U%08x", "\\u%04x"), code), chars)
   simple <- chars %in% names(known)
   out[simple] <- known[chars[simple]]
