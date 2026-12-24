@@ -134,6 +134,10 @@ keep it low:
   Simple values, vectors, lists, tuples and rows are each drawn in one call. Anything
   with a function of the user's is drawn a value at a time.
 
+`gs_recursive()` takes about 9 ms a value, or five times as long as Hegel for Python. The
+engine starts again when a value outgrows `max_leaves`, so about seven items are drawn for
+each one kept, and each needs several calls to C.
+
 An unlimited `gs_datetimes()` takes about 170 µs a value inside the engine, against
 2 µs over one year, as it searches for clock changes in every time zone.
 
@@ -159,7 +163,7 @@ header diff.
 Hegel's other frontends have these, and libhegel supports them:
 
 1. Pools, weights and several workers in stateful tests
-2. `recursive()` and `deferred()` generators
+2. `deferred()` generators, for two kinds of value that contain each other
 3. Times of day, durations, generated time zones, and date-times without one
 4. In `gs_from_lark()`, imports of your own files, and terminals with a generator
 5. `tc$repeat()`, `tc$clone()` and `tc$set_worker()`
