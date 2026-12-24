@@ -13,11 +13,15 @@ test_that("gs_anything() makes every kind of data", {
   expect_true(has(function(v) anyDuplicated(names(v)) > 0))
   expect_true(has(function(v) is.data.frame(v) && nrow(v) == 0 && ncol(v) > 0))
   expect_true(has(function(v) is.data.frame(v) && nrow(v) > 0 && ncol(v) == 0))
+  has_column <- function(test) has(function(v) is.data.frame(v) && any(vapply(v, test, NA)))
+  expect_true(has_column(is.data.frame))
+  expect_true(has_column(is.matrix))
+  expect_true(has(function(v) is.character(v) && any(Encoding(v) == "latin1")))
 })
 
 test_that("its data frames are valid", {
   frames <- Filter(is.data.frame, sample_of(gs_anything(), 500))
-  expect_true(all(vapply(frames, function(df) all(lengths(df) == nrow(df)), NA)))
+  expect_true(all(vapply(frames, function(df) all(vapply(df, NROW, 1L) == nrow(df)), NA)))
   expect_silent(for (df in frames) df[rev(seq_len(nrow(df))), , drop = FALSE])
 })
 
@@ -60,6 +64,17 @@ test_that("lists are written with their elements in readable form", {
     format_value(list(data.frame(x = 1:2), 1)),
     "list(\n  data.frame(\n    x = 1:2\n  ),\n  1\n)"
   )
+})
+
+test_that("data frames inside data frames are written with their columns in readable form", {
+  df <- data.frame(id = 1:2)
+  df$inner <- data.frame(day = as.Date("2026-01-01") + 0:1)
+  expect_identical(format_value(df), paste(
+    "structure(list(", "  id = 1:2,", "  inner = data.frame(",
+    "    day = as.Date(c(\"2026-01-01\", \"2026-01-02\"))", "  )",
+    "), class = \"data.frame\", row.names = 1:2)", sep = "\n"
+  ))
+  expect_identical(eval(parse(text = format_value(df))), df)
 })
 
 test_that("a rounding error in a number doesn't count as a difference", {

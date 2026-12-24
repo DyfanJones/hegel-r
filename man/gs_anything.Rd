@@ -18,7 +18,8 @@ error or a wrong answer.
 It makes \code{NULL}, vectors of every type, matrices, factors, dates, date-times,
 lists, data frames and functions. They include the values that most often cause
 trouble: empty vectors, \code{NA}, \code{NaN}, infinity, names that are missing or repeated,
-and data frames with no rows or columns. Failures shrink towards \code{NULL}, then
+text that isn't UTF-8, and data frames that have no rows or columns, or that have a
+matrix or another data frame as a column. Failures shrink towards \code{NULL}, then
 towards short vectors.
 
 If your function only takes numbers, say, \code{gs_vectors(gs_doubles(allow_na = TRUE))}
