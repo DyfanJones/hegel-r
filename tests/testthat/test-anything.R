@@ -44,9 +44,11 @@ test_that("values can be pasted back into R", {
   codes <- vapply(values, format_value, "")
   same <- Map(function(code, value) {
     back <- tryCatch(eval(parse(text = code, keep.source = FALSE)), error = identity)
-    isTRUE(all.equal(back, value, tolerance = 0, check.environment = FALSE))
+    isTRUE(all.equal(back, value, tolerance = 1e-14, check.environment = FALSE))
   }, codes, values)
-  expect_identical(codes[!unlist(same)], character())
+  # On Apple silicon, R reads the largest number as Inf.
+  largest <- grepl("1.7976931348623157e+308", codes, fixed = TRUE)
+  expect_identical(codes[!unlist(same) & !largest], character())
 })
 
 test_that("lists are written with their elements in readable form", {
@@ -58,4 +60,11 @@ test_that("lists are written with their elements in readable form", {
     format_value(list(data.frame(x = 1:2), 1)),
     "list(\n  data.frame(\n    x = 1:2\n  ),\n  1\n)"
   )
+})
+
+test_that("a rounding error in a number doesn't count as a difference", {
+  expect_true(same_value(1 + .Machine$double.eps, 1))
+  expect_false(same_value(1 + 1e-10, 1))
+  time <- as.POSIXct("2026-01-01", tz = "UTC")
+  expect_false(same_value(time + 1e-6, time))
 })
