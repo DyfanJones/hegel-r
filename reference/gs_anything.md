@@ -19,8 +19,10 @@ A generator.
 It makes `NULL`, vectors of every type, matrices, factors, dates,
 date-times, lists, data frames and functions. They include the values
 that most often cause trouble: empty vectors, `NA`, `NaN`, infinity,
-names that are missing or repeated, and data frames with no rows or
-columns. Failures shrink towards `NULL`, then towards short vectors.
+names that are missing or repeated, text that isn't UTF-8, and data
+frames that have no rows or columns, or that have a matrix or another
+data frame as a column. Failures shrink towards `NULL`, then towards
+short vectors.
 
 If your function only takes numbers, say,
 `gs_vectors(gs_doubles(allow_na = TRUE))` will test it more thoroughly.
@@ -33,28 +35,13 @@ str(hegel_examples(gs_anything(), 5))
 #>  $ : NULL
 #>  $ : Named logi FALSE
 #>   ..- attr(*, "names")= chr ""
-#>  $ : Named chr [1:10] "Scunthorpe" "\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}" "¸\U{08012f}¸@ \U{08012f}¸\U{08012f}\U{08012f} " "" ...
-#>   ..- attr(*, "names")= chr [1:10] "bb" "cc" "cc" "a" ...
-#>  $ :List of 4
-#>   ..$ :List of 4
-#>   .. ..$ :'data.frame':  1 obs. of  3 variables:
-#>   .. .. ..$ a: Date[1:1], format: "8973-09-18"
-#>   .. .. ..$ b: logi TRUE
-#>   .. .. ..$ c: Date[1:1], format: "2055-11-01"
-#>   .. ..$ : Named num [1:8] NA NA 4.46e-37 -1.11e+308 1.68e-16 ...
-#>   .. .. ..- attr(*, "names")= chr [1:8] "" "cc" "cb" "ac" ...
-#>   .. ..$ : Date[1:10], format: "2000-04-19" "1999-05-17" ...
-#>   .. ..$ :'data.frame':  3 obs. of  0 variables
-#>   ..$ :'data.frame': 2 obs. of  2 variables:
-#>   .. ..$ a: Factor w/ 3 levels "a","b","c": 1 3
-#>   .. ..$ b: Date[1:2], format: "2005-06-10" "2001-06-29"
-#>   ..$ :List of 3
-#>   .. ..$ : int [1:8] 4146 294 NA 616 1458403017 -136 31100 -8327
-#>   .. ..$ :'data.frame':  3 obs. of  2 variables:
-#>   .. .. ..$ a: chr [1:3] NA "\003\u009a\u009aåå\u009a9Ä\003å" "INF"
-#>   .. .. ..$ b: num [1:3] -1.70e-227 1.54e+308 -1.32e-21
-#>   .. ..$ :'data.frame':  2 obs. of  0 variables
-#>   ..$ : chr [1:2, 1:2] "Ý\036\036Ý\036\036\036ÝÝÝ" "\U{08495f}" "กา" "if"
+#>  $ : chr [1:10] "DxDDxDDDDD" "1/0" "áá" "¥¥¥¥¥¥" ...
+#>  $ :List of 2
+#>   ..$ bc:List of 2
+#>   .. ..$ :'data.frame':  5 obs. of  1 variable:
+#>   .. .. ..$ a: logi [1:5, 1:2] FALSE FALSE TRUE TRUE TRUE FALSE ...
+#>   .. ..$ : NULL
+#>   ..$   : list()
 #>  $ : num [1:3, 1:3] 1.00 4.73 1.00e+09 -1.51e+308 1.00 ...
 
 # A bug: this gives an error for an empty vector, and for NA

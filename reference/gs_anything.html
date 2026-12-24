@@ -70,7 +70,8 @@ error or a wrong answer.</p>
     <p>It makes <code>NULL</code>, vectors of every type, matrices, factors, dates, date-times,
 lists, data frames and functions. They include the values that most often cause
 trouble: empty vectors, <code>NA</code>, <code>NaN</code>, infinity, names that are missing or repeated,
-and data frames with no rows or columns. Failures shrink towards <code>NULL</code>, then
+text that isn't UTF-8, and data frames that have no rows or columns, or that have a
+matrix or another data frame as a column. Failures shrink towards <code>NULL</code>, then
 towards short vectors.</p>
 <p>If your function only takes numbers, say, <code>gs_vectors(gs_doubles(allow_na = TRUE))</code>
 will test it more thoroughly.</p>
@@ -83,28 +84,13 @@ will test it more thoroughly.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ : NULL</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ : Named logi FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..- attr(*, "names")= chr ""</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  $ : Named chr [1:10] "Scunthorpe" "\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}\U{0c2d3d}" "¸\U{08012f}¸@ \U{08012f}¸\U{08012f}\U{08012f} " "" ...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..- attr(*, "names")= chr [1:10] "bb" "cc" "cc" "a" ...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  $ :List of 4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ :List of 4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ :'data.frame':	1 obs. of  3 variables:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. .. ..$ a: Date[1:1], format: "8973-09-18"</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. .. ..$ b: logi TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. .. ..$ c: Date[1:1], format: "2055-11-01"</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ : Named num [1:8] NA NA 4.46e-37 -1.11e+308 1.68e-16 ...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. .. ..- attr(*, "names")= chr [1:8] "" "cc" "cb" "ac" ...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ : Date[1:10], format: "2000-04-19" "1999-05-17" ...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ :'data.frame':	3 obs. of  0 variables</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ :'data.frame':	2 obs. of  2 variables:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ a: Factor w/ 3 levels "a","b","c": 1 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ b: Date[1:2], format: "2005-06-10" "2001-06-29"</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ :List of 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ : int [1:8] 4146 294 NA 616 1458403017 -136 31100 -8327</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ :'data.frame':	3 obs. of  2 variables:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. .. ..$ a: chr [1:3] NA "\003\u009a\u009aåå\u009a9Ä\003å" "INF"</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. .. ..$ b: num [1:3] -1.70e-227 1.54e+308 -1.32e-21</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ :'data.frame':	2 obs. of  0 variables</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ : chr [1:2, 1:2] "Ý\036\036Ý\036\036\036ÝÝÝ" "\U{08495f}" "กา" "if"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ : chr [1:10] "DxDDxDDDDD" "1/0" "áá" "¥¥¥¥¥¥" ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ :List of 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ bc:List of 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ :'data.frame':	5 obs. of  1 variable:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   .. .. ..$ a: logi [1:5, 1:2] FALSE FALSE TRUE TRUE TRUE FALSE ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ : NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$   : list()</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ : num [1:3, 1:3] 1.00 4.73 1.00e+09 -1.51e+308 1.00 ...</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># A bug: this gives an error for an empty vector, and for NA</span></span></span>
