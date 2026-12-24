@@ -69,6 +69,8 @@ both work.
 - [When a test
   fails](https://dyfanjones.github.io/hegel-r/articles/failures.html):
   reading, reproducing and fixing failures
+- [Settings](https://dyfanjones.github.io/hegel-r/articles/settings.html):
+  for one test, one run or a whole project with `hegel.toml`
 - [Testing C, C++ and Rust
   code](https://dyfanjones.github.io/hegel-r/articles/compiled-code.html)
 - [If you know Hegel or

@@ -10,6 +10,7 @@
   inputs](https://dyfanjones.github.io/hegel-r/articles/generators.md):
 - [When a test
   fails](https://dyfanjones.github.io/hegel-r/articles/failures.md):
+- [Settings](https://dyfanjones.github.io/hegel-r/articles/settings.md):
 - [Testing C, C++ and Rust
   code](https://dyfanjones.github.io/hegel-r/articles/compiled-code.md):
 

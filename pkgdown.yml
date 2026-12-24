@@ -8,8 +8,9 @@ articles:
   articles/hegel-users: hegel-users.html
   hegel: hegel.html
   articles/properties: properties.html
+  articles/settings: settings.html
   testthat: testthat.html
-last_built: 2026-12-24T13:58Z
+last_built: 2026-12-24T14:38Z
 urls:
   reference: https://dyfanjones.github.io/hegel-r/reference
   article: https://dyfanjones.github.io/hegel-r/articles

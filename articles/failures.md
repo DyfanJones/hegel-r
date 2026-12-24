@@ -132,7 +132,7 @@ hegel_test(
     ##   * empty: 3.0% of test cases
     ##   * repeats: 68.0% of test cases
     ##   * unique: 29.0% of test cases
-    ##   - during generate phase (0.0111 seconds):
+    ##   - during generate phase (0.0100 seconds):
     ##     - Typical runtimes: < 1ms
     ##     - 100 passing, 0 failing, and 0 invalid test cases
     ## 
@@ -156,24 +156,5 @@ keeps looking and reports each one, but runs your test many more times.
   to a few years.
 - Limit sizes with `max_size` or `max_rows`.
 
-## Settings for every test
-
-Set an environment variable, such as `HEGEL_TEST_CASES=1000`, or name a
-group of settings and choose it when you need it:
-
-``` r
-
-register_profile("thorough", hegel_settings(test_cases = 5000))
-
-hegel_test(
-  function(tc) {
-    x <- tc$draw(gs_integers())
-    stopifnot(identical(-(-x), x))
-  },
-  profile = "thorough"
-)
-```
-
-See
-[`hegel_settings()`](https://dyfanjones.github.io/hegel-r/reference/hegel_settings.md)
-for the rest.
+To change settings for every test at once, see
+[Settings](https://dyfanjones.github.io/hegel-r/articles/settings.md).

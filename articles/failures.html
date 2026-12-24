@@ -36,6 +36,7 @@
     <li><a class="dropdown-item" href="../articles/properties.html">What to test</a></li>
     <li><a class="dropdown-item" href="../articles/generators.html">Making inputs</a></li>
     <li><a class="dropdown-item" href="../articles/failures.html">When a test fails</a></li>
+    <li><a class="dropdown-item" href="../articles/settings.html">Settings</a></li>
     <li><a class="dropdown-item" href="../articles/compiled-code.html">Testing C, C++ and Rust code</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Coming from Python</h6></li>
@@ -184,7 +185,7 @@ what happened, and ask for a summary:</p>
 <span><span class="co">##   * empty: 3.0% of test cases</span></span>
 <span><span class="co">##   * repeats: 68.0% of test cases</span></span>
 <span><span class="co">##   * unique: 29.0% of test cases</span></span>
-<span><span class="co">##   - during generate phase (0.0111 seconds):</span></span>
+<span><span class="co">##   - during generate phase (0.0100 seconds):</span></span>
 <span><span class="co">##     - Typical runtimes: &lt; 1ms</span></span>
 <span><span class="co">##     - 100 passing, 0 failing, and 0 invalid test cases</span></span>
 <span><span class="co">## </span></span>
@@ -211,24 +212,7 @@ millisecond, far longer than making the input.</li>
 <li>Limit sizes with <code>max_size</code> or
 <code>max_rows</code>.</li>
 </ul>
-</div>
-<div class="section level2">
-<h2 id="settings-for-every-test">Settings for every test<a class="anchor" aria-label="anchor" href="#settings-for-every-test"></a>
-</h2>
-<p>Set an environment variable, such as
-<code>HEGEL_TEST_CASES=1000</code>, or name a group of settings and
-choose it when you need it:</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/profiles.html">register_profile</a></span><span class="op">(</span><span class="st">"thorough"</span>, <span class="fu"><a href="../reference/hegel_settings.html">hegel_settings</a></span><span class="op">(</span>test_cases <span class="op">=</span> <span class="fl">5000</span><span class="op">)</span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu"><a href="../reference/hegel_test.html">hegel_test</a></span><span class="op">(</span></span>
-<span>  <span class="kw">function</span><span class="op">(</span><span class="va">tc</span><span class="op">)</span> <span class="op">{</span></span>
-<span>    <span class="va">x</span> <span class="op">&lt;-</span> <span class="va">tc</span><span class="op">$</span><span class="fu">draw</span><span class="op">(</span><span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="op">-</span><span class="op">(</span><span class="op">-</span><span class="va">x</span><span class="op">)</span>, <span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
-<span>  <span class="op">}</span>,</span>
-<span>  profile <span class="op">=</span> <span class="st">"thorough"</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<p>See <code><a href="../reference/hegel_settings.html">hegel_settings()</a></code> for the rest.</p>
+<p>To change settings for every test at once, see <a href="settings.html">Settings</a>.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
