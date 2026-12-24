@@ -64,6 +64,19 @@ S7.
 **Vectors are drawn in C.** This avoids several `.Call`s per element. Each
 element is a span, which helps the engine shrink vectors.
 
+**Data frames are drawn by row.** Each row is a span, so the engine can remove whole
+rows as it shrinks. Drawing by column would be faster, but removing a row would then
+mean making the same change in every column. A `gs_vectors()` column only tells us
+what its values are like and whether they must be unique.
+
+**Factors, dates and date-times are vectors with attributes.** C makes the numbers and
+R adds the class, so they are as fast as any other vector. The engine picks dates and
+times, as it aims for awkward ones such as leap days and clock changes.
+
+**Values are shown as code.** `deparse()` writes a date as `structure(20454, class =
+"Date")`, so we write common types ourselves. We run the code to check that it gives
+the same value, and fall back to `deparse()` if it doesn't.
+
 **`NA` is opt-in and explicit.** `NA_real_` and `NaN` are separate options. NaN
 payloads are normalised, because some would read as `NA` in R.
 `-.Machine$integer.max - 1` can't be generated, because it is R's integer `NA`.
@@ -112,10 +125,10 @@ Hegel's other frontends have these, and libhegel supports them:
 
 1. Stateful tests (rules, invariants and pools)
 2. `recursive()` and `deferred()` generators
-3. Dates, times and time zones
+3. Times of day, durations, generated time zones, and date-times without one
 4. `from_lark()`, for text from a grammar
 5. `tc$repeat()`, `tc$clone()` and `tc$set_worker()`
 6. The engine's pretty printer
 7. Sets and dictionaries, if a good R equivalent turns up
 
-And for R itself: factors, data frames, matrices, attributes and other encodings.
+And for R itself: matrices, list columns, attributes and other encodings.

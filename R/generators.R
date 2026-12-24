@@ -71,19 +71,23 @@ label_of <- function(name) {
 
 # A generator of single values that C can also draw as whole vectors.
 #   flags  allow NA, NaN, infinity; exclude min, max; allow subnormal numbers
+#   attrs  attributes that turn what C makes into a factor, date and so on
 element_generator <- function(name, kind, ptype, min = 0, max = 0, allow_na = FALSE,
                               nan = FALSE, inf = FALSE, exclude_min = FALSE,
-                              exclude_max = FALSE, subnormal = TRUE, p = 0.5, strings = NULL) {
+                              exclude_max = FALSE, subnormal = TRUE, p = 0.5, strings = NULL, attrs = NULL) {
+  attributes(ptype) <- attrs
   new_generator(
     "hegel_element", name = name, ptype = ptype, kind = kind, min = min, max = max,
     flags = c(check_flag(allow_na, "allow_na"), nan, inf, exclude_min, exclude_max, subnormal),
-    p = p, strings = strings
+    p = p, strings = strings, attrs = attrs
   )
 }
 
 draw_elements <- function(g, tc, size) {
   strings <- if (!is.null(g$strings)) string_handle(g$strings)
-  or_stop(.Call(C_draw_vector, tc$handle, g$kind, g$min, g$max, size, g$flags, g$p, strings))
+  out <- or_stop(.Call(C_draw_vector, tc$handle, g$kind, g$min, g$max, size, g$flags, g$p, strings))
+  if (!is.null(g$attrs)) attributes(out) <- g$attrs
+  out
 }
 
 #' @export
@@ -525,6 +529,209 @@ gs_samples <- function(elements, min_size = 0, max_size = NULL, replacement = TR
   sample_generator("samples", elements, min_size, max_size, unique = !replacement, sorted = FALSE)
 }
 
+#' Factors, dates and date-times
+#'
+#' Each generator makes a single value. Use [gs_vectors()] for longer vectors, or
+#' [gs_data_frames()] for columns.
+#'
+#' Dates and times include ones that often cause bugs, such as leap days, the ends
+#' of years, and moments when clocks change. Failures shrink towards the first
+#' level, or towards the start of the year 2000.
+#'
+#' @param levels Levels of the factor.
+#' @param ordered If `TRUE`, make ordered factors.
+#' @param min_value,max_value Earliest and latest value: a date or date-time, or a
+#'   string that can be converted to one. Strings for `gs_datetimes()` are read in
+#'   `tz`. By default, from the year 1 to 9999.
+#' @param weekdays,months Limit dates to these weekdays (1 is Monday and 7 is
+#'   Sunday) or months (1 to 12).
+#' @param tz Time zone of the result.
+#' @param precision `"seconds"`, `"milliseconds"`, `"minutes"` or `"hours"`. R
+#'   stores times as numbers that can't hold every fraction of a second exactly.
+#' @param allow_na If `TRUE`, `NA` can be generated.
+#' @return A generator.
+#' @name gs_dates
+#' @examples
+#' hegel_examples(gs_factors(c("low", "high")), 2)
+#' hegel_examples(gs_dates("2026-01-01", "2026-12-31", weekdays = 1:5), 3)
+#' hegel_examples(gs_datetimes(tz = "Europe/London"), 3)
+NULL
+
+#' @rdname gs_dates
+#' @export
+gs_factors <- function(levels, ordered = FALSE, allow_na = FALSE) {
+  levels <- as.character(levels)
+  if (length(levels) == 0L || anyNA(levels) || anyDuplicated(levels)) {
+    invalid_argument("`levels` must be different values, with none missing.")
+  }
+  check_flag(ordered, "ordered")
+  element_generator(
+    "factors", 0L, integer(), 1, length(levels), allow_na = allow_na,
+    attrs = list(levels = levels, class = c(if (ordered) "ordered", "factor"))
+  )
+}
+
+# Turn a limit into a number, using `convert` for strings.
+check_moment <- function(x, arg, default, class, convert) {
+  if (is.null(x)) return(default)
+  if (is.character(x)) x <- tryCatch(convert(x), error = function(e) NULL)
+  if (!inherits(x, class) || length(x) != 1L || is.na(x)) {
+    invalid_argument("`", arg, "` must be a single ", if (class == "Date") "date" else "date-time", ".")
+  }
+  as.double(x)
+}
+
+check_order <- function(min, max) {
+  if (min > max) invalid_argument("`min_value` must not be later than `max_value`.")
+}
+
+#' @rdname gs_dates
+#' @export
+gs_dates <- function(min_value = NULL, max_value = NULL, weekdays = NULL, months = NULL,
+                     allow_na = FALSE) {
+  # 0001-01-01 and 9999-12-31.
+  min <- check_moment(min_value, "min_value", -719162, "Date", as.Date)
+  max <- check_moment(max_value, "max_value", 2932896, "Date", as.Date)
+  check_order(min, max)
+  mask <- function(x, arg, n) {
+    if (is.null(x)) return(0)
+    if (!is.numeric(x) || length(x) == 0L || !all(x %in% seq_len(n))) {
+      invalid_argument("`", arg, "` must be numbers from 1 to ", n, ".")
+    }
+    sum(2^(unique(x) - 1))
+  }
+  masks <- c(mask(weekdays, "weekdays", 7L), mask(months, "months", 12L))
+  min <- ceiling(min)
+  max <- floor(max)
+  engine_call(.Call(C_validate_dates, min, max, masks))
+  element_generator(
+    "dates", 4L, double(), min, max, allow_na = allow_na, p = masks, attrs = list(class = "Date")
+  )
+}
+
+# hegel_precision_t in src/hegel.h.
+PRECISIONS <- c(milliseconds = 2, seconds = 3, minutes = 4, hours = 5)
+
+#' @rdname gs_dates
+#' @export
+gs_datetimes <- function(min_value = NULL, max_value = NULL, tz = "UTC", precision = "seconds",
+                         allow_na = FALSE) {
+  check_string(tz, "tz")
+  if (!check_string(precision, "precision") %in% names(PRECISIONS)) {
+    invalid_argument("`precision` must be one of ", paste0('"', names(PRECISIONS), '"', collapse = ", "), ".")
+  }
+  convert <- function(x) as.POSIXct(x, tz = tz)
+  min <- check_moment(min_value, "min_value", -62135596800, "POSIXct", convert)
+  max <- check_moment(max_value, "max_value", 253402300799, "POSIXct", convert)
+  check_order(min, max)
+  unit <- PRECISIONS[[precision]]
+  engine_call(.Call(C_validate_timestamps, min, max, unit))
+  element_generator(
+    "datetimes", 5L, double(), min, max, allow_na = allow_na, p = unit,
+    attrs = list(class = c("POSIXct", "POSIXt"), tzone = tz)
+  )
+}
+
+#' Data frames
+#'
+#' Give a generator for each column. Rows are generated one at a time, so failures
+#' shrink to the few rows that matter. Unless you set `min_rows`, some data frames
+#' have no rows, as these often cause bugs.
+#'
+#' @param ... Named generators, one for each column. Each makes one value, for one
+#'   row. For a column without repeats, such as an ID, use
+#'   `gs_vectors(..., unique = TRUE)`, and leave its size to the data frame.
+#' @param min_rows,max_rows Fewest and most rows. `NULL` leaves the maximum to the
+#'   engine.
+#' @return A generator of base data frames. For a tibble or data.table, convert it
+#'   with [gs_map()].
+#' @export
+#' @examples
+#' orders <- gs_data_frames(
+#'   id = gs_vectors(gs_integers(1, 1000), unique = TRUE),
+#'   group = gs_factors(c("a", "b")),
+#'   date = gs_dates("2026-01-01", "2026-12-31"),
+#'   value = gs_doubles(0, 100, allow_na = TRUE),
+#'   max_rows = 5
+#' )
+#' hegel_examples(orders, 2)
+#'
+#' # A bug: the total is NA if any value is missing
+#' try(hegel_test(function(tc) {
+#'   df <- tc$draw(orders)
+#'   stopifnot(!is.na(sum(df$value)))
+#' }))
+gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
+  columns <- list(...)
+  nms <- names(columns)
+  if (length(columns) == 0L || is.null(nms) || !all(nzchar(nms)) || anyDuplicated(nms)) {
+    invalid_argument("Give each column a different name, as in `gs_data_frames(x = gs_integers())`.")
+  }
+  size <- check_sizes(min_rows, max_rows)
+  unique <- rep(FALSE, length(columns))
+  ptypes <- columns
+  for (i in seq_along(columns)) {
+    column <- check_generator(columns[[i]], nms[[i]])
+    if (is.null(column$ptype) && size[[1L]] == 0) {
+      invalid_argument(
+        "Can't tell what an empty `", nms[[i]], "` column looks like. Use ",
+        "`gs_vectors(..., ptype = )` for it, or set `min_rows` to 1 or more."
+      )
+    }
+    ptypes[i] <- list(column$ptype)
+    # A whole vector says what the column's values are like. Its length is ours.
+    if (inherits(column, "hegel_vectors")) {
+      if (!identical(column$size, c(0, Inf))) {
+        invalid_argument("Leave out the size of the `", nms[[i]], "` column. It has one value for each row.")
+      }
+      unique[[i]] <- column$unique
+      columns[[i]] <- column$elements
+    }
+  }
+  new_generator(
+    "hegel_data_frames", columns = columns, ptypes = ptypes, size = size, unique = which(unique),
+    name = "data_frames"
+  )
+}
+
+#' @export
+do_draw.hegel_data_frames <- function(generator, tc) {
+  columns <- generator$columns
+  coll <- or_stop(.Call(C_collection_new, tc$handle, generator$size))
+  on.exit(.Call(C_collection_free, coll))
+  rows <- list()
+  label <- label_of("data_frame_row")
+  while (or_stop(.Call(C_collection_more, tc$handle, coll))) {
+    or_stop(.Call(C_span_start, tc$handle, label))
+    row <- lapply(columns, function(g) draw_in_span(tc, g))
+    or_stop(.Call(C_span_stop, tc$handle, FALSE))
+    if (!all(lengths(row) == 1L)) {
+      invalid_argument(
+        "The `", names(columns)[lengths(row) != 1L][[1L]], "` column must make one value for each row."
+      )
+    }
+    repeated <- FALSE
+    for (i in generator$unique) {
+      repeated <- repeated || any(vapply(rows, function(r) identical(r[[i]], row[[i]]), NA))
+    }
+    if (repeated) {
+      or_stop(.Call(C_collection_reject, tc$handle, coll))
+    } else {
+      rows[[length(rows) + 1L]] <- row
+    }
+  }
+  n <- length(rows)
+  out <- if (n == 0L) {
+    generator$ptypes
+  } else {
+    lapply(seq_along(columns), function(i) do.call(c, lapply(rows, .subset2, i)))
+  }
+  names(out) <- names(columns)
+  attr(out, "row.names") <- .set_row_names(n)
+  class(out) <- "data.frame"
+  out
+}
+
 #' Choose and combine generators
 #'
 #' * `gs_just()` always gives `value`, and `gs_none()` always gives `NULL`.
@@ -558,15 +765,12 @@ gs_samples <- function(elements, min_size = 0, max_size = NULL, replacement = TR
 #' hegel_examples(gs_sampled_from(c("a", "b", "c")), 3)
 #' hegel_examples(gs_integers(1, 9) |> gs_map(\(x) x * 10L), 3)
 #'
-#' # A data frame whose columns have the same length
-#' data_frames <- gs_composite(function(tc) {
-#'   n <- tc$draw(gs_integers(0, 5))
-#'   data.frame(
-#'     id = seq_len(n),
-#'     value = tc$draw(gs_vectors(gs_doubles(0, 1), min_size = n, max_size = n))
-#'   )
+#' # A range: the second draw depends on the first
+#' ranges <- gs_composite(function(tc) {
+#'   from <- tc$draw(gs_integers(0, 100))
+#'   c(from = from, to = tc$draw(gs_integers(from, 100)))
 #' })
-#' hegel_examples(data_frames, 2)
+#' hegel_examples(ranges, 2)
 NULL
 
 #' @rdname gs_combinators

@@ -303,7 +303,9 @@ SEXP C_event(SEXP tc, SEXP label, SEXP value) {
 
 /* ---- Drawing vectors --------------------------------------------------- */
 
-typedef enum { DRAW_INTEGER, DRAW_DOUBLE, DRAW_LOGICAL, DRAW_CHARACTER } draw_kind_t;
+typedef enum {
+  DRAW_INTEGER, DRAW_DOUBLE, DRAW_LOGICAL, DRAW_CHARACTER, DRAW_DATE, DRAW_TIMESTAMP
+} draw_kind_t;
 
 typedef struct {
   draw_kind_t kind;
@@ -312,7 +314,83 @@ typedef struct {
   double smallest; /* smallest nonzero magnitude */
   double p;        /* probability of TRUE */
   const hegel_string_generator_t *strings;
+  const hegel_date_options_t *dates; /* allowed weekdays and months, or NULL */
+  uint32_t precision;                /* for timestamps */
 } element_t;
+
+/* R counts dates in days from 1970-01-01, and the engine uses year, month and
+ * day. The conversions are Howard Hinnant's, for the proleptic Gregorian
+ * calendar. */
+static hegel_date_t date_from_days(double days) {
+  int64_t z = (int64_t)days + 719468;
+  int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  int64_t doe = z - era * 146097;
+  int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  int64_t mp = (5 * doy + 2) / 153;
+  hegel_date_t out;
+  out.day = (uint8_t)(doy - (153 * mp + 2) / 5 + 1);
+  out.month = (uint8_t)(mp < 10 ? mp + 3 : mp - 9);
+  out.year = (int32_t)(yoe + era * 400 + (out.month <= 2));
+  return out;
+}
+
+static double days_from_date(hegel_date_t d) {
+  int64_t y = (int64_t)d.year - (d.month <= 2);
+  int64_t era = (y >= 0 ? y : y - 399) / 400;
+  int64_t yoe = y - era * 400;
+  int64_t doy = (153 * (d.month + (d.month > 2 ? -3 : 9)) + 2) / 5 + d.day - 1;
+  int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return (double)(era * 146097 + doe - 719468);
+}
+
+static hegel_timestamp_t timestamp_from_seconds(double x) {
+  hegel_timestamp_t out;
+  double whole = floor(x);
+  double nano = floor((x - whole) * 1e9);
+  out.second = (int64_t)whole;
+  out.nanosecond = nano > 999999999 ? 999999999 : (uint32_t)nano;
+  return out;
+}
+
+/* masks: c(weekdays, months), where 0 means no limit. Free the result. */
+static hegel_result_t date_options(const double *masks, hegel_date_options_t **out) {
+  *out = NULL;
+  if (masks[0] == 0 && masks[1] == 0) return HEGEL_OK;
+  hegel_result_t rc = hegel_date_options_new(ctx, out);
+  if (rc == HEGEL_OK && masks[0] != 0) {
+    rc = hegel_date_options_set_weekdays(ctx, *out, (uint32_t)masks[0]);
+  }
+  if (rc == HEGEL_OK && masks[1] != 0) {
+    rc = hegel_date_options_set_months(ctx, *out, (uint32_t)masks[1]);
+  }
+  return rc;
+}
+
+/* Report bad limits when a generator is made, not when a test runs. */
+SEXP C_validate_dates(SEXP min, SEXP max, SEXP masks) {
+  hegel_date_options_t *options = NULL;
+  hegel_result_t rc = date_options(REAL(masks), &options);
+  if (rc == HEGEL_OK) {
+    rc = hegel_validate_date(ctx, date_from_days(Rf_asReal(min)), date_from_days(Rf_asReal(max)),
+                             options);
+  }
+  char msg[512] = "";
+  if (rc != HEGEL_OK) {
+    hegel_string_t err = hegel_context_last_error(ctx);
+    snprintf(msg, sizeof msg, "%.*s", (int)err.len, err.data ? err.data : "");
+  }
+  if (options != NULL) hegel_date_options_free(ctx, options);
+  if (rc != HEGEL_OK) Rf_error("libhegel error %d: %s", (int)rc, msg);
+  return R_NilValue;
+}
+
+SEXP C_validate_timestamps(SEXP min, SEXP max, SEXP precision) {
+  check(hegel_validate_timestamp(ctx, timestamp_from_seconds(Rf_asReal(min)),
+                                 timestamp_from_seconds(Rf_asReal(max)),
+                                 (uint32_t)Rf_asReal(precision)));
+  return R_NilValue;
+}
 
 /*
  * Draw one element into out[i]. The value is drawn before deciding whether it is
@@ -343,6 +421,19 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
     LOGICAL(out)[i] = v;
     break;
   }
+  case DRAW_DATE: {
+    hegel_date_t v = {1970, 1, 1};
+    rc = hegel_generate_date(ctx, tc, date_from_days(e->min), date_from_days(e->max), e->dates, &v);
+    REAL(out)[i] = days_from_date(v);
+    break;
+  }
+  case DRAW_TIMESTAMP: {
+    hegel_timestamp_t v = {0, 0};
+    rc = hegel_generate_timestamp(ctx, tc, timestamp_from_seconds(e->min),
+                                  timestamp_from_seconds(e->max), e->precision, &v);
+    REAL(out)[i] = (double)v.second + v.nanosecond / 1e9;
+    break;
+  }
   case DRAW_CHARACTER: {
     hegel_owned_string_t s;
     rc = hegel_generate_string(ctx, tc, e->strings, &s);
@@ -365,7 +456,9 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
   if (rc != HEGEL_OK || !is_na) return rc;
   switch (e->kind) {
   case DRAW_INTEGER:   INTEGER(out)[i] = NA_INTEGER; break;
-  case DRAW_DOUBLE:    REAL(out)[i] = NA_REAL; break;
+  case DRAW_DOUBLE:
+  case DRAW_DATE:
+  case DRAW_TIMESTAMP: REAL(out)[i] = NA_REAL; break;
   case DRAW_LOGICAL:   LOGICAL(out)[i] = NA_LOGICAL; break;
   case DRAW_CHARACTER: SET_STRING_ELT(out, i, NA_STRING); break;
   }
@@ -375,7 +468,7 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
 SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
                    SEXP flags, SEXP p, SEXP strings) {
   hegel_test_case_t *tc = get_ptr(tc_, "test case");
-  static const SEXPTYPE types[] = {INTSXP, REALSXP, LGLSXP, STRSXP};
+  static const SEXPTYPE types[] = {INTSXP, REALSXP, LGLSXP, STRSXP, REALSXP, REALSXP};
   element_t e;
   e.kind = (draw_kind_t)Rf_asInteger(kind);
   e.min = Rf_asReal(min);
@@ -386,7 +479,11 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
   e.exclude_min = LOGICAL(flags)[3];
   e.exclude_max = LOGICAL(flags)[4];
   e.smallest = LOGICAL(flags)[5] ? 5e-324 : DBL_MIN;
-  e.p = Rf_asReal(p);
+  /* `p` holds whatever else the kind needs: a probability, the weekday and month
+   * masks, or a precision. */
+  e.p = REAL(p)[0];
+  e.precision = e.kind == DRAW_TIMESTAMP ? (uint32_t)REAL(p)[0] : 0;
+  e.dates = NULL;
   e.strings = e.kind == DRAW_CHARACTER ? get_ptr(strings, "string generator") : NULL;
   R_xlen_t lo = (R_xlen_t)REAL(size)[0];
   /* Inf means no upper bound. */
@@ -396,9 +493,13 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
   R_xlen_t cap = lo > 8 ? lo : (hi < 8 ? hi : 8), n = 0;
   SEXP out;
   PROTECT_WITH_INDEX(out = Rf_allocVector(types[e.kind], cap), &ipx);
-  hegel_result_t rc = HEGEL_OK;
+  hegel_date_options_t *options = NULL;
+  hegel_result_t rc = e.kind == DRAW_DATE ? date_options(REAL(p), &options) : HEGEL_OK;
+  e.dates = options;
 
-  if (lo == hi) {
+  if (rc != HEGEL_OK) {
+    /* Reported below. */
+  } else if (lo == hi) {
     /* Fixed length: no size for the engine to choose or shrink. */
     for (; n < lo && rc == HEGEL_OK; n++) rc = draw_element(tc, &e, out, n);
   } else {
@@ -423,6 +524,7 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
       if (rc == HEGEL_OK || ENDED(rc)) hegel_collection_free(ctx, coll);
     }
   }
+  if (options != NULL && (rc == HEGEL_OK || ENDED(rc))) hegel_date_options_free(ctx, options);
   if (ENDED(rc)) { UNPROTECT(1); return ended(rc); }
   check(rc);
   if (n != XLENGTH(out)) REPROTECT(out = Rf_xlengthgets(out, n), ipx);
@@ -612,6 +714,7 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_event, 3),           CALLDEF(C_label, 1),
   CALLDEF(C_collection_reject, 2), CALLDEF(C_text_generator, 7),
   CALLDEF(C_regex_generator, 3), CALLDEF(C_net_generator, 2),
+  CALLDEF(C_validate_dates, 3),  CALLDEF(C_validate_timestamps, 3),
   CALLDEF(C_draw_bytes, 2),      CALLDEF(C_draw_fixed_bytes, 3),
   CALLDEF(C_next_case, 1),       CALLDEF(C_wants_output, 1),
   CALLDEF(C_case_done, 3),       CALLDEF(C_run_result, 1),

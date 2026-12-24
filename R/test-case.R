@@ -128,12 +128,52 @@ draw_in_span <- function(tc, generator) {
   value
 }
 
+# Write a value as R code, so that it can be pasted back into R.
 format_value <- function(x) {
-  # Exact digits, so the example can be pasted back into R.
-  paste(
-    deparse(x, control = c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17")),
-    collapse = "\n  "
-  )
+  # Our own version for types that deparse() writes as their internals, such as
+  # structure(20454, class = "Date"). It is only used if it gives the same value.
+  code <- tryCatch(readable_code(x), error = function(e) NULL)
+  if (is.null(code)) plain_code(x) else code
+}
+
+plain_code <- function(x) {
+  control <- c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17")
+  paste(deparse(x, control = control), collapse = "\n  ")
+}
+
+readable_code <- function(x) {
+  code <- if (identical(class(x), "Date")) {
+    sprintf("as.Date(%s)", plain_code(iso_date(as.POSIXlt(x))))
+  } else if (identical(class(x), c("POSIXct", "POSIXt")) && is.character(attr(x, "tzone"))) {
+    lt <- as.POSIXlt(x)
+    time <- sprintf("%s %02d:%02d:%02d", iso_date(lt), lt$hour, lt$min, as.integer(lt$sec))
+    time[is.na(x)] <- NA
+    sprintf("as.POSIXct(%s, tz = %s)", plain_code(time), plain_code(attr(x, "tzone")))
+  } else if (is.factor(x)) {
+    sprintf(
+      "factor(%s, levels = %s%s)", plain_code(as.character(x)), plain_code(levels(x)),
+      if (is.ordered(x)) ", ordered = TRUE" else ""
+    )
+  } else if (identical(class(x), "data.frame")) {
+    columns <- gsub("\n", "\n  ", vapply(x, format_value, ""), fixed = TRUE)
+    syntactic <- make.names(names(x)) == names(x)
+    names <- ifelse(syntactic, names(x), paste0("`", names(x), "`"))
+    lines <- c(paste(names, "=", columns), if (!all(syntactic)) "check.names = FALSE")
+    paste0("data.frame(\n", paste0("  ", lines, collapse = ",\n"), "\n)")
+  }
+  if (is.null(code)) return(NULL)
+  if (same_value(eval(parse(text = code, keep.source = FALSE), baseenv()), x)) code
+}
+
+# as.POSIXct() can differ in how it orders its attributes.
+same_value <- function(x, y) {
+  isTRUE(all.equal(x, y, tolerance = 0)) && identical(class(x), class(y))
+}
+
+iso_date <- function(lt) {
+  out <- sprintf("%04d-%02d-%02d", as.integer(lt$year + 1900), as.integer(lt$mon + 1L), as.integer(lt$mday))
+  out[is.na(lt)] <- NA
+  out
 }
 
 # ---- Naming draws -----------------------------------------------------------

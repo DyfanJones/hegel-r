@@ -76,7 +76,8 @@ These differ, because R does:
 | `gs.floats()` | `gs_doubles()` |
 | `gs.lists()` | `gs_vectors()` for atomic vectors, `gs_lists()` for lists |
 | `gs.fixed_dicts({"a": ...})` | `gs_tuples(a = ...)`, which gives a named list |
-| | `allow_na = TRUE` adds missing values |
+| `temporal.instants()` | `gs_datetimes()`, which gives `POSIXct` |
+| | `gs_factors()`, `gs_data_frames()`, and `allow_na = TRUE` for missing values |
 
 ## Generators
 
@@ -85,6 +86,8 @@ These differ, because R does:
 - Strings and bytes: `gs_text()`, `gs_characters()`, `gs_from_regex()`,
   `gs_binary()`, `gs_emails()`, `gs_urls()`, `gs_domains()`,
   `gs_ip_addresses()`, `gs_uuids()`
+- Factors, dates and times: `gs_factors()`, `gs_dates()`, `gs_datetimes()`
+- Data frames: `gs_data_frames()`
 - Collections: `gs_vectors()`, `gs_lists()`, `gs_tuples()`,
   `gs_permutations()`, `gs_subsequences()`, `gs_samples()`
 - Choosing and combining: `gs_just()`, `gs_none()`, `gs_sampled_from()`,
@@ -92,6 +95,37 @@ These differ, because R does:
   `gs_composite()`, `gs_builds()`
 
 `hegel_examples()` shows what a generator makes.
+
+## Data frames
+
+Give `gs_data_frames()` a generator for each column:
+
+```r
+orders <- gs_data_frames(
+  id    = gs_vectors(gs_integers(1, 1000), unique = TRUE),
+  group = gs_factors(c("a", "b")),
+  date  = gs_dates("2026-01-01", "2026-12-31"),
+  value = gs_doubles(0, 100)
+)
+
+test_that("every group has a total", {
+  hegel_test(function(tc) {
+    df <- tc$draw(orders)
+    totals <- tapply(df$value, df$group, sum)
+    expect_false(anyNA(totals))
+  })
+})
+#> df <- data.frame(
+#>   id = integer(0),
+#>   group = factor(character(0), levels = c("a", "b")),
+#>   date = as.Date(character(0)),
+#>   value = numeric(0)
+#> )
+#> Expected `anyNA(totals)` to be FALSE.
+```
+
+`tapply()` gives `NA` for a group with no rows, so this fails on an empty data
+frame. Failures are written as R code that you can paste into the console.
 
 ## Decorator syntax
 

@@ -79,13 +79,10 @@ Failures shrink towards the first element or generator, and towards \code{NULL} 
 hegel_examples(gs_sampled_from(c("a", "b", "c")), 3)
 hegel_examples(gs_integers(1, 9) |> gs_map(\(x) x * 10L), 3)
 
-# A data frame whose columns have the same length
-data_frames <- gs_composite(function(tc) {
-  n <- tc$draw(gs_integers(0, 5))
-  data.frame(
-    id = seq_len(n),
-    value = tc$draw(gs_vectors(gs_doubles(0, 1), min_size = n, max_size = n))
-  )
+# A range: the second draw depends on the first
+ranges <- gs_composite(function(tc) {
+  from <- tc$draw(gs_integers(0, 100))
+  c(from = from, to = tc$draw(gs_integers(from, 100)))
 })
-hegel_examples(data_frames, 2)
+hegel_examples(ranges, 2)
 }
