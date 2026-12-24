@@ -125,21 +125,4 @@ reports each one, but runs your test many more times.
 - Limit `gs_datetimes()` to a few years.
 - Limit sizes with `max_size` or `max_rows`.
 
-## Settings for every test
-
-Set an environment variable, such as `HEGEL_TEST_CASES=1000`, or name a group of settings
-and choose it when you need it:
-
-```{r}
-register_profile("thorough", hegel_settings(test_cases = 5000))
-
-hegel_test(
-  function(tc) {
-    x <- tc$draw(gs_integers())
-    stopifnot(identical(-(-x), x))
-  },
-  profile = "thorough"
-)
-```
-
-See `hegel_settings()` for the rest.
+To change settings for every test at once, see [Settings](settings.html).

@@ -63,6 +63,8 @@ an ordinary test. Any error counts as a failure, so `expect_*()` and
   vectors, data frames, nested values and your own
 - [When a test fails](https://dyfanjones.github.io/hegel-r/articles/failures.html):
   reading, reproducing and fixing failures
+- [Settings](https://dyfanjones.github.io/hegel-r/articles/settings.html): for one test, one
+  run or a whole project with `hegel.toml`
 - [Testing C, C++ and Rust code](https://dyfanjones.github.io/hegel-r/articles/compiled-code.html)
 - [If you know Hegel or Hypothesis](https://dyfanjones.github.io/hegel-r/articles/hegel-users.html)
 

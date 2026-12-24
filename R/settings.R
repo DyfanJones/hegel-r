@@ -3,11 +3,26 @@
 #' Hegel's engine works out the settings. It starts from a profile, then applies
 #' `hegel.toml` and the `HEGEL_*` environment variables, and finally anything
 #' given here. Arguments left as `NULL` keep the engine's value. The names and
-#' values are the same as in `hegel.toml`; see
-#' <https://hegel.dev> for details.
+#' values are the same as in `hegel.toml`. Hegel's
+#' [settings reference](https://hegel.readthedocs.io/en/latest/reference/settings.html)
+#' has the details, with examples in Python.
 #'
 #' On a CI server the engine uses its `ci` profile, where inputs are the same on
 #' every run. Elsewhere they are different each time.
+#'
+#' @section A `hegel.toml` file:
+#' To change settings for a whole package, put `hegel.toml` in `tests/testthat`:
+#'
+#' ```toml
+#' [profiles.development]
+#' test_cases = 200
+#'
+#' [profiles.ci]
+#' test_cases = 50
+#' ```
+#'
+#' Hegel looks in the working directory and then in each folder above it, and
+#' reads the file once per session.
 #'
 #' @section Differences in R:
 #' CRAN has rules that Hegel's defaults would break, so:

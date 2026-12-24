@@ -16,6 +16,7 @@ articles:
   - articles/properties
   - articles/generators
   - articles/failures
+  - articles/settings
   - articles/compiled-code
 - title: Coming from Python
   navbar: Coming from Python

@@ -73,13 +73,29 @@ An object of class \code{hegel_settings}.
 Hegel's engine works out the settings. It starts from a profile, then applies
 \code{hegel.toml} and the \verb{HEGEL_*} environment variables, and finally anything
 given here. Arguments left as \code{NULL} keep the engine's value. The names and
-values are the same as in \code{hegel.toml}; see
-\url{https://hegel.dev} for details.
+values are the same as in \code{hegel.toml}. Hegel's
+\href{https://hegel.readthedocs.io/en/latest/reference/settings.html}{settings reference}
+has the details, with examples in Python.
 }
 \details{
 On a CI server the engine uses its \code{ci} profile, where inputs are the same on
 every run. Elsewhere they are different each time.
 }
+\section{A \code{hegel.toml} file}{
+
+To change settings for a whole package, put \code{hegel.toml} in \code{tests/testthat}:
+
+\if{html}{\out{<div class="sourceCode toml">}}\preformatted{[profiles.development]
+test_cases = 200
+
+[profiles.ci]
+test_cases = 50
+}\if{html}{\out{</div>}}
+
+Hegel looks in the working directory and then in each folder above it, and
+reads the file once per session.
+}
+
 \section{Differences in R}{
 
 CRAN has rules that Hegel's defaults would break, so:
