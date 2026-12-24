@@ -266,8 +266,7 @@ find_draws <- function(test_fn) {
       }
     }
   }
-  source <- attr(test_fn, "hegel_source")
-  walk(body(if (is.null(source)) test_fn else source), FALSE, FALSE, NULL)
+  walk(body(test_fn), FALSE, FALSE, NULL)
   names <- vapply(found, function(d) d$name, "")
   for (i in seq_along(found)) {
     if (sum(names == names[[i]]) > 1L) found[[i]]$repeatable <- TRUE

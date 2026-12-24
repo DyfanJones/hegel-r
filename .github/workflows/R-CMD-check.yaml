@@ -45,16 +45,14 @@ jobs:
           - { os: "macOS-latest", r: "oldrel-2" }
           - { os: "windows-latest", r: "oldrel-2" }
 
-          # Check oldrel-3 versions of R. adorn needs R 4.4, so these run
-          # without it, which also tests that it is optional.
-          - { os: "ubuntu-latest", r: "oldrel-3", no-adorn: true }
-          - { os: "macOS-latest", r: "oldrel-3", no-adorn: true }
-          - { os: "windows-latest", r: "oldrel-3", no-adorn: true }
+          # Check oldrel-3 versions of R
+          - { os: "ubuntu-latest", r: "oldrel-3" }
+          - { os: "macOS-latest", r: "oldrel-3" }
+          - { os: "windows-latest", r: "oldrel-3" }
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
-      _R_CHECK_FORCE_SUGGESTS_: ${{ matrix.config.no-adorn && 'false' || 'true' }}
 
     steps:
       - uses: actions/checkout@v6
@@ -82,11 +80,8 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          dependencies: ${{ matrix.config.no-adorn && '"hard"' || '"all"' }}
           extra-packages: any::rcmdcheck, any::testthat, any::litedown
           needs: check
-          # Its check for pandoc resolves every dependency, adorn included.
-          install-pandoc: false
 
       # R CMD check warns if it can't lint configure, and only this image lacks it.
       - name: Install checkbashisms

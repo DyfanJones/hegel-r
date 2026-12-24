@@ -18,10 +18,8 @@ URL: https://github.com/DyfanJones/hegel-r
 BugReports: https://github.com/DyfanJones/hegel-r/issues
 Depends: R (>= 4.1.0)
 Suggests:
-    adorn,
     litedown,
     testthat (>= 3.0.0)
-Remotes: DyfanJones/adorn
 VignetteBuilder: litedown
 Config/testthat/edition: 3
 Encoding: UTF-8
