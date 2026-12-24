@@ -66,6 +66,9 @@ both work.
 - [Making
   inputs](https://dyfanjones.github.io/hegel-r/articles/generators.html):
   vectors, data frames, nested values and your own
+- [Testing a sequence of
+  actions](https://dyfanjones.github.io/hegel-r/articles/stateful.html):
+  for connections, caches and anything else that remembers
 - [When a test
   fails](https://dyfanjones.github.io/hegel-r/articles/failures.html):
   reading, reproducing and fixing failures
@@ -131,6 +134,8 @@ for how it works and what is planned.
 
 - [`hegel_test()`](https://dyfanjones.github.io/hegel-r/reference/hegel_test.md)
   : Run a property-based test
+- [`hegel_stateful()`](https://dyfanjones.github.io/hegel-r/reference/hegel_stateful.md)
+  : Test a sequence of actions
 - [`test_case`](https://dyfanjones.github.io/hegel-r/reference/test_case.md)
   : The test case
 
@@ -203,6 +208,8 @@ Generators describe the values to try. Their names start with `gs_`.
   test](https://dyfanjones.github.io/hegel-r/articles/properties.md):
 - [Making
   inputs](https://dyfanjones.github.io/hegel-r/articles/generators.md):
+- [Testing a sequence of
+  actions](https://dyfanjones.github.io/hegel-r/articles/stateful.md):
 - [When a test
   fails](https://dyfanjones.github.io/hegel-r/articles/failures.md):
 - [Settings](https://dyfanjones.github.io/hegel-r/articles/settings.md):

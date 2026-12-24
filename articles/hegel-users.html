@@ -35,6 +35,7 @@
 <li><a class="dropdown-item" href="../articles/testthat.html">Using hegel with testthat</a></li>
     <li><a class="dropdown-item" href="../articles/properties.html">What to test</a></li>
     <li><a class="dropdown-item" href="../articles/generators.html">Making inputs</a></li>
+    <li><a class="dropdown-item" href="../articles/stateful.html">Testing a sequence of actions</a></li>
     <li><a class="dropdown-item" href="../articles/failures.html">When a test fails</a></li>
     <li><a class="dropdown-item" href="../articles/settings.html">Settings</a></li>
     <li><a class="dropdown-item" href="../articles/compiled-code.html">Testing C, C++ and Rust code</a></li>
@@ -124,6 +125,19 @@ follows them.</p>
 <td><code>@hegel.explicit_test_case(x=1)</code></td>
 <td><code>explicit_test_cases = list(list(x = 1))</code></td>
 </tr>
+<tr class="odd">
+<td><code>hegel.StateMachine</code></td>
+<td><code><a href="../reference/hegel_stateful.html">hegel_stateful()</a></code></td>
+</tr>
+<tr class="even">
+<td><code>@hegel.rule()</code></td>
+<td>a function in <code>actions</code>
+</td>
+</tr>
+<tr class="odd">
+<td><code>@hegel.invariant(always_run=True)</code></td>
+<td><code>always</code></td>
+</tr>
 </tbody>
 </table>
 <div class="section level2">
@@ -177,8 +191,9 @@ working directory.</p>
 <div class="section level2">
 <h2 id="not-here-yet">Not here yet<a class="anchor" aria-label="anchor" href="#not-here-yet"></a>
 </h2>
-<p>Stateful tests, <code>recursive()</code> and <code>deferred()</code>
-generators, and <code>from_lark()</code>. For recursive data, see <a href="generators.html#nested-values">Making inputs</a>. <a href="https://github.com/DyfanJones/hegel-r/blob/main/DESIGN.md" class="external-link">DESIGN.md</a>
+<p><code>recursive()</code> and <code>deferred()</code> generators,
+<code>from_lark()</code>, and pools of values and several workers in
+stateful tests. For recursive data, see <a href="generators.html#nested-values">Making inputs</a>. <a href="https://github.com/DyfanJones/hegel-r/blob/main/DESIGN.md" class="external-link">DESIGN.md</a>
 has the full list.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

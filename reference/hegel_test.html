@@ -27,6 +27,7 @@ those together with your test's own error."></head><body>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/testthat.html">Using hegel with testthat</a></li>
     <li><a class="dropdown-item" href="../articles/properties.html">What to test</a></li>
     <li><a class="dropdown-item" href="../articles/generators.html">Making inputs</a></li>
+    <li><a class="dropdown-item" href="../articles/stateful.html">Testing a sequence of actions</a></li>
     <li><a class="dropdown-item" href="../articles/failures.html">When a test fails</a></li>
     <li><a class="dropdown-item" href="../articles/settings.html">Settings</a></li>
     <li><a class="dropdown-item" href="../articles/compiled-code.html">Testing C, C++ and Rust code</a></li>
@@ -121,6 +122,10 @@ reminder to remove it. To keep a case for good, use <code>explicit_test_cases</c
 <p>R's random numbers are reset before each test case, so a test that uses
 <code><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif()</a></code> or <code><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample()</a></code> gets the same numbers each time and can be shrunk. Your
 session's random state is restored afterwards.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p><code><a href="hegel_stateful.html">hegel_stateful()</a></code> for testing a sequence of actions.</p></div>
     </div>
 
     <div class="section level2">

@@ -66,6 +66,9 @@ both work.
 - [Making
   inputs](https://dyfanjones.github.io/hegel-r/articles/generators.html):
   vectors, data frames, nested values and your own
+- [Testing a sequence of
+  actions](https://dyfanjones.github.io/hegel-r/articles/stateful.html):
+  for connections, caches and anything else that remembers
 - [When a test
   fails](https://dyfanjones.github.io/hegel-r/articles/failures.html):
   reading, reproducing and fixing failures

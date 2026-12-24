@@ -13,6 +13,9 @@ follows them.
 | `hegel.Settings(...)` | `hegel_settings(...)` |
 | `@hegel.reproduce_failure("...")` | `reproduce_failure = "..."` |
 | `@hegel.explicit_test_case(x=1)` | `explicit_test_cases = list(list(x = 1))` |
+| `hegel.StateMachine` | [`hegel_stateful()`](https://dyfanjones.github.io/hegel-r/reference/hegel_stateful.md) |
+| `@hegel.rule()` | a function in `actions` |
+| `@hegel.invariant(always_run=True)` | `always` |
 
 ## Different because R is
 
@@ -35,8 +38,9 @@ CRAN doesn’t let packages write to the working directory.
 
 ## Not here yet
 
-Stateful tests, `recursive()` and `deferred()` generators, and
-`from_lark()`. For recursive data, see [Making
+`recursive()` and `deferred()` generators, `from_lark()`, and pools of
+values and several workers in stateful tests. For recursive data, see
+[Making
 inputs](https://dyfanjones.github.io/hegel-r/articles/generators.html#nested-values).
 [DESIGN.md](https://github.com/DyfanJones/hegel-r/blob/main/DESIGN.md)
 has the full list.

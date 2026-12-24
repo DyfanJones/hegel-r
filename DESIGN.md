@@ -127,6 +127,21 @@ finds a test. In R, `test_that()` does that, so
 inside it is enough, and there is one way to write a test. A decorator
 could be added later without breaking anything.
 
+**Stateful tests are functions, not a class.** Hegel’s other frontends
+use a class with rules and invariants.
+[`hegel_stateful()`](https://dyfanjones.github.io/hegel-r/reference/hegel_stateful.md)
+takes a list of each, as R has no one class system that everyone uses.
+The engine still chooses the actions.
+
+- The state is an environment. With a list, an action that forgot to
+  return it would lose its changes, and the test would quietly check the
+  wrong thing.
+- Checks run after every action. Hegel’s default is to run them some of
+  the time, which makes it harder to see which action broke something.
+- There are no pools. Drawing from what the state holds, with
+  [`gs_sampled_from()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md),
+  shrank as well in our tests.
+
 ## Speed
 
 A test case costs about 20 µs of R, whatever it draws, and the engine
@@ -177,7 +192,7 @@ with it
 
 Hegel’s other frontends have these, and libhegel supports them:
 
-1.  Stateful tests (rules, invariants and pools)
+1.  Pools, weights and several workers in stateful tests
 2.  `recursive()` and `deferred()` generators
 3.  Times of day, durations, generated time zones, and date-times
     without one
@@ -185,6 +200,7 @@ Hegel’s other frontends have these, and libhegel supports them:
 5.  `tc$repeat()`, `tc$clone()` and `tc$set_worker()`
 6.  The engine’s pretty printer
 7.  Sets and dictionaries, if a good R equivalent turns up
+8.  Run logs (`observability`)
 
 And for R itself: matrices, list columns, attributes, and text that
 isn’t valid in its encoding.

@@ -21,6 +21,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="articles/testthat.html">Using hegel with testthat</a></li>
     <li><a class="dropdown-item" href="articles/properties.html">What to test</a></li>
     <li><a class="dropdown-item" href="articles/generators.html">Making inputs</a></li>
+    <li><a class="dropdown-item" href="articles/stateful.html">Testing a sequence of actions</a></li>
     <li><a class="dropdown-item" href="articles/failures.html">When a test fails</a></li>
     <li><a class="dropdown-item" href="articles/settings.html">Settings</a></li>
     <li><a class="dropdown-item" href="articles/compiled-code.html">Testing C, C++ and Rust code</a></li>
@@ -101,7 +102,11 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <p><strong>Text can be in Latin-1 if asked.</strong> Code that ignores encodings is a common bug in packages with C or Rust. <code>gs_text(encodings = )</code> is off by default because most tests aren’t about that. Failures show Latin-1 as <code>iconv(...)</code>, as it would otherwise paste back as UTF-8, and show hidden characters as escapes.</p>
 <p><strong>No testthat dependency.</strong> Outcomes are signalled with testthat’s condition classes. <code>test_that()</code> records them, and elsewhere a failure is a normal error.</p>
 <p><strong>No decorator form.</strong> In Python, <code>@hegel.test</code> is how the test runner finds a test. In R, <code>test_that()</code> does that, so <code><a href="reference/hegel_test.html">hegel_test()</a></code> inside it is enough, and there is one way to write a test. A decorator could be added later without breaking anything.</p>
-</div>
+<p><strong>Stateful tests are functions, not a class.</strong> Hegel’s other frontends use a class with rules and invariants. <code><a href="reference/hegel_stateful.html">hegel_stateful()</a></code> takes a list of each, as R has no one class system that everyone uses. The engine still chooses the actions.</p>
+<ul><li>The state is an environment. With a list, an action that forgot to return it would lose its changes, and the test would quietly check the wrong thing.</li>
+<li>Checks run after every action. Hegel’s default is to run them some of the time, which makes it harder to see which action broke something.</li>
+<li>There are no pools. Drawing from what the state holds, with <code><a href="reference/gs_combinators.html">gs_sampled_from()</a></code>, shrank as well in our tests.</li>
+</ul></div>
 <div class="section level2">
 <h2 id="speed">Speed<a class="anchor" aria-label="anchor" href="#speed"></a></h2>
 <p>A test case costs about 20 µs of R, whatever it draws, and the engine takes 5 to 15 µs for a small value. One <code>expect_*()</code> takes over 1,000 µs, so this rarely matters. To keep it low:</p>
@@ -127,7 +132,7 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <div class="section level2">
 <h2 id="not-here-yet">Not here yet<a class="anchor" aria-label="anchor" href="#not-here-yet"></a></h2>
 <p>Hegel’s other frontends have these, and libhegel supports them:</p>
-<ol style="list-style-type: decimal"><li>Stateful tests (rules, invariants and pools)</li>
+<ol style="list-style-type: decimal"><li>Pools, weights and several workers in stateful tests</li>
 <li>
 <code>recursive()</code> and <code>deferred()</code> generators</li>
 <li>Times of day, durations, generated time zones, and date-times without one</li>
@@ -138,6 +143,7 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 </li>
 <li>The engine’s pretty printer</li>
 <li>Sets and dictionaries, if a good R equivalent turns up</li>
+<li>Run logs (<code>observability</code>)</li>
 </ol><p>And for R itself: matrices, list columns, attributes, and text that isn’t valid in its encoding.</p>
 </div>
 </div>

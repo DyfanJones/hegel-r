@@ -74,6 +74,11 @@ R's random numbers are reset before each test case, so a test that uses
 each time and can be shrunk. Your session's random state is restored
 afterwards.
 
+## See also
+
+[`hegel_stateful()`](https://dyfanjones.github.io/hegel-r/reference/hegel_stateful.md)
+for testing a sequence of actions.
+
 ## Examples
 
 ``` r

@@ -8,6 +8,8 @@
   test](https://dyfanjones.github.io/hegel-r/articles/properties.md):
 - [Making
   inputs](https://dyfanjones.github.io/hegel-r/articles/generators.md):
+- [Testing a sequence of
+  actions](https://dyfanjones.github.io/hegel-r/articles/stateful.md):
 - [When a test
   fails](https://dyfanjones.github.io/hegel-r/articles/failures.md):
 - [Settings](https://dyfanjones.github.io/hegel-r/articles/settings.md):

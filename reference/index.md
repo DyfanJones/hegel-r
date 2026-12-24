@@ -4,6 +4,8 @@
 
 - [`hegel_test()`](https://dyfanjones.github.io/hegel-r/reference/hegel_test.md)
   : Run a property-based test
+- [`hegel_stateful()`](https://dyfanjones.github.io/hegel-r/reference/hegel_stateful.md)
+  : Test a sequence of actions
 - [`test_case`](https://dyfanjones.github.io/hegel-r/reference/test_case.md)
   : The test case
 
