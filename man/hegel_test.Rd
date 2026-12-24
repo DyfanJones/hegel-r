@@ -78,3 +78,6 @@ hegel_test(
   explicit_test_cases = list(list(x = integer()))
 )
 }
+\seealso{
+\code{\link[=hegel_stateful]{hegel_stateful()}} for testing a sequence of actions.
+}
