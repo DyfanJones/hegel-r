@@ -35,6 +35,7 @@ reference:
   contents:
   - gs_numbers
   - gs_strings
+  - gs_from_lark
   - gs_dates
   - gs_collections
   - gs_data_frames
