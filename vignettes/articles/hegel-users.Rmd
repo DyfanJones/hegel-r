@@ -35,5 +35,5 @@ packages write to the working directory.
 
 ## Not here yet
 
-`deferred()`, `from_lark()`, and pools of values and several
+`deferred()`, and pools of values and several
 workers in stateful tests. [DESIGN.md](https://github.com/DyfanJones/hegel-r/blob/main/DESIGN.md) has the full list.
