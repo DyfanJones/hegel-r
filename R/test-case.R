@@ -38,8 +38,9 @@ NULL
 # slow. For each case, C_next_case() sets `handle` and `wants_output`, and
 # reset_test_case() clears the rest:
 #   depth                 how many draws are in progress. Only the outermost is shown.
+#   draws                 draws found in the test's source
 #   taken, counts, used   names of draws so far. See display_name().
-# `draws` are the draws found in the test's source.
+#   indent                put before each line of output
 new_test_case <- function(draws = NULL, explicit = NULL) {
   state <- new.env(parent = emptyenv())
   tc <- new.env(parent = emptyenv())
@@ -49,6 +50,9 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
   tc$wants_output <- !is.null(explicit)
 
   add_note <- function(text) {
+    if (nzchar(state$indent)) {
+      text <- paste0(state$indent, gsub("\n", paste0("\n", state$indent), text, fixed = TRUE))
+    }
     if (is.null(explicit)) .Call(C_note, tc$handle, enc2utf8(text)) else explicit$note(text)
   }
 
@@ -57,7 +61,7 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
     if (state$depth > 0L) return(draw_in_span(tc, generator))
     draw <- if (tc$wants_output) {
       if (is.null(name)) {
-        find_draw_name(draws, state, sys.call())
+        find_draw_name(state$draws, state, sys.call())
       } else {
         list(name = check_string(name, "name"), repeatable = TRUE)
       }
@@ -116,19 +120,26 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
   class(tc) <- "hegel_test_case"
   lockEnvironment(tc)
   for (name in setdiff(ls(tc), c("handle", "wants_output"))) lockBinding(name, tc)
-  reset_test_case(tc, length(draws))
+  reset_test_case(tc, draws)
   tc
 }
 
-reset_test_case <- function(tc, n_draws) {
+reset_test_case <- function(tc, draws) {
   state <- tc$state
   state$depth <- 0L
   # Names are only used when a case is shown.
-  if (tc$wants_output) {
-    state$taken <- character()
-    state$counts <- integer()
-    state$used <- integer(n_draws)
-  }
+  if (tc$wants_output) scope_draws(tc, draws)
+}
+
+# Start naming draws afresh, for the function that these draws are from.
+scope_draws <- function(tc, draws, indent = "") {
+  if (!tc$wants_output) return()
+  state <- tc$state
+  state$draws <- draws
+  state$indent <- indent
+  state$taken <- character()
+  state$counts <- integer()
+  state$used <- integer(length(draws))
 }
 
 #' @export

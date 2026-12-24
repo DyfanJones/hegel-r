@@ -15,6 +15,7 @@ articles:
   - testthat
   - articles/properties
   - articles/generators
+  - articles/stateful
   - articles/failures
   - articles/settings
   - articles/compiled-code
@@ -27,6 +28,7 @@ reference:
 - title: Write a test
   contents:
   - hegel_test
+  - hegel_stateful
   - test_case
 - title: Make inputs
   desc: Generators describe the values to try. Their names start with `gs_`.

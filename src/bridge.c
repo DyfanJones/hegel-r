@@ -715,6 +715,87 @@ SEXP C_collection_reject(SEXP tc, SEXP coll) {
 
 SEXP C_collection_free(SEXP coll) { coll_finalizer(coll); return R_NilValue; }
 
+/*
+ * A state machine: the engine chooses which action R runs next.
+ *
+ * It works in rounds. With one worker, a round is one action, but the engine may
+ * give another after a rejected one, so keep asking until it says the round is
+ * over. Each round is a span, which lets the engine shrink away whole actions.
+ */
+typedef struct {
+  hegel_state_machine_t *machine;
+  bool in_round, rejected;
+} machine_t;
+
+static void machine_finalizer(SEXP x) {
+  machine_t *m = R_ExternalPtrAddr(x);
+  if (m == NULL) return;
+  hegel_state_machine_free(ctx, m->machine);
+  free(m);
+  R_ClearExternalPtr(x);
+}
+
+SEXP C_machine_new(SEXP tc, SEXP names, SEXP steps) {
+  hegel_test_case_t *t = get_ptr(tc, "test case");
+  SEXP out = PROTECT(new_ptr(machine_finalizer, tc));
+  machine_t *m = calloc(1, sizeof *m);
+  if (m == NULL) Rf_error("Out of memory.");
+  R_SetExternalPtrAddr(out, m);
+
+  const int64_t group = 0;
+  int64_t workers = 0;
+  hegel_result_t rc =
+      hegel_new_state_machine(ctx, t, 1, 1, (int64_t)Rf_asReal(steps), &m->machine);
+  for (R_xlen_t i = 0; rc == HEGEL_OK && i < XLENGTH(names); i++) {
+    SEXP name = PROTECT(Rf_ScalarString(STRING_ELT(names, i)));
+    rc = hegel_state_machine_add_rule(ctx, t, m->machine, as_hegel_string(name), 1.0, &group, 1);
+    UNPROTECT(1);
+  }
+  if (rc == HEGEL_OK) rc = hegel_state_machine_start(ctx, t, m->machine, &workers);
+  UNPROTECT(1);
+  if (ENDED(rc)) return ended(rc);
+  check(rc);
+  return out;
+}
+
+/* Index of the next action, from 1, or 0 when there are no more. `rejected` says
+ * whether the last one was. */
+SEXP C_machine_next(SEXP tc, SEXP machine, SEXP label, SEXP rejected) {
+  hegel_test_case_t *t = get_ptr(tc, "test case");
+  machine_t *m = get_ptr(machine, "state machine");
+  uint64_t round = as_label(label);
+  hegel_result_t rc = HEGEL_OK;
+  int64_t rule = HEGEL_STATE_MACHINE_DONE;
+
+  if (m->in_round && Rf_asLogical(rejected) == TRUE) {
+    m->rejected = true;
+    rc = hegel_state_machine_rule_rejected(ctx, t, m->machine, 0);
+  }
+  while (rc == HEGEL_OK) {
+    if (!m->in_round) {
+      int64_t group = 0, workers = 0;
+      rc = hegel_start_span(ctx, t, round);
+      if (rc == HEGEL_OK) rc = hegel_state_machine_next_group(ctx, t, m->machine, &group, &workers);
+      if (rc != HEGEL_OK) break;
+      if (group == HEGEL_STATE_MACHINE_DONE) {
+        rc = hegel_stop_span(ctx, t, false);
+        break;
+      }
+      m->in_round = true;
+      m->rejected = false;
+    }
+    rc = hegel_state_machine_next_rule(ctx, t, m->machine, 0, &rule);
+    if (rc != HEGEL_OK || rule != HEGEL_STATE_MACHINE_DONE) break;
+    rc = hegel_stop_span(ctx, t, m->rejected);
+    m->in_round = false;
+  }
+  if (ENDED(rc)) return ended(rc);
+  check(rc);
+  return Rf_ScalarInteger(rule == HEGEL_STATE_MACHINE_DONE ? 0 : (int)rule + 1);
+}
+
+SEXP C_machine_free(SEXP machine) { machine_finalizer(machine); return R_NilValue; }
+
 SEXP C_label(SEXP name) {
   uint64_t label = 0;
   check(hegel_label_from_name(ctx, as_hegel_string(name), &label));
@@ -857,7 +938,8 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_draw_rows, 5),       CALLDEF(C_draw_vector, 9),     CALLDEF(C_collection_new, 2),
   CALLDEF(C_collection_more, 2), CALLDEF(C_collection_free, 1),
   CALLDEF(C_span_start, 2),      CALLDEF(C_span_stop, 2),
-  CALLDEF(C_is_live, 1),
+  CALLDEF(C_machine_new, 3),     CALLDEF(C_machine_next, 4),
+  CALLDEF(C_machine_free, 1),    CALLDEF(C_is_live, 1),
   CALLDEF(C_engine_version, 0),  {NULL, NULL, 0}
 };
 

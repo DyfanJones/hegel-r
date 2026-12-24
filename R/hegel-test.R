@@ -29,6 +29,7 @@
 #' @param explicit_test_cases A list of test cases to run first. Each is a list of
 #'   values, given to draws by name, or in order if they aren't named.
 #' @return `NULL`, invisibly.
+#' @seealso [hegel_stateful()] for testing a sequence of actions.
 #' @export
 #' @examples
 #' hegel_test(function(tc) {
@@ -58,11 +59,18 @@ hegel_test <- function(test_fn, ..., settings = NULL, reproduce_failure = NULL,
   if (length(formals(args(test_fn))) == 0L) {
     invalid_argument("`test_fn` must take a test case as its first argument, as in `function(tc)`.")
   }
+  run_property(
+    test_fn, update_settings(settings, ...), reproduce_failure, explicit_test_cases, "hegel_test"
+  )
+}
+
+# `caller` is the function that the user called.
+run_property <- function(test_fn, settings, reproduce_failure, explicit_test_cases, caller) {
   if (!is.null(reproduce_failure) &&
         (!is.character(reproduce_failure) || !length(reproduce_failure) || anyNA(reproduce_failure))) {
     invalid_argument("`reproduce_failure` must be one or more strings.")
   }
-  handle <- resolve_settings(update_settings(settings, ...))
+  handle <- resolve_settings(settings)
   resolved <- .Call(C_settings_get, handle)
   local_rng()
 
@@ -73,12 +81,12 @@ hegel_test <- function(test_fn, ..., settings = NULL, reproduce_failure = NULL,
       failures <- run_explicit(test_fn, explicit_test_cases, resolved$report_multiple_failures)
     }
     if (length(failures) == 0L || resolved$report_multiple_failures) {
-      found <- run_engine(test_fn, handle, NULL, resolved$print_blob)
+      found <- run_engine(test_fn, handle, NULL, if (resolved$print_blob) caller)
       failures[setdiff(names(found), names(failures))] <- found[setdiff(names(found), names(failures))]
     }
   } else {
     for (blob in reproduce_failure) {
-      found <- run_engine(test_fn, handle, blob, FALSE)
+      found <- run_engine(test_fn, handle, blob)
       failures[names(found)] <- found
     }
     if (length(failures) == 0L) {
@@ -98,7 +106,8 @@ hegel_test <- function(test_fn, ..., settings = NULL, reproduce_failure = NULL,
   invisible()
 }
 
-run_engine <- function(test_fn, settings, blob, print_blob) {
+# `caller` is the function to give a reproduce code to, or NULL to leave it out.
+run_engine <- function(test_fn, settings, blob, caller = NULL) {
   run <- engine_call(.Call(C_run_start, settings, blob))
   draws <- find_draws(test_fn)
   tc <- new_test_case(draws)
@@ -112,7 +121,7 @@ run_engine <- function(test_fn, settings, blob, print_blob) {
 
   runner$with_handlers({
     while (.Call(C_next_case, run, tc)) {
-      reset_test_case(tc, length(draws))
+      reset_test_case(tc, draws)
       result <- runner$run(tc)
       failure <- NULL
       if (result$status == STATUS_FAILED) {
@@ -139,10 +148,10 @@ run_engine <- function(test_fn, settings, blob, print_blob) {
       before = lines(result$output),
       after = c(
         if (!is.na(result$caveat[[i]])) paste("note:", result$caveat[[i]]),
-        if (print_blob && !is.na(result$blob[[i]])) {
+        if (!is.null(caller) && !is.na(result$blob[[i]])) {
           sprintf(
-            "\nTo reproduce this failure, add this argument to hegel_test():\n    reproduce_failure = \"%s\"",
-            result$blob[[i]]
+            "\nTo reproduce this failure, add this argument to %s():\n    reproduce_failure = \"%s\"",
+            caller, result$blob[[i]]
           )
         }
       )

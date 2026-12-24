@@ -14,6 +14,9 @@ hegel runs on the same engine as Hegel's other frontends, and the API follows th
 | `hegel.Settings(...)` | `hegel_settings(...)` |
 | `@hegel.reproduce_failure("...")` | `reproduce_failure = "..."` |
 | `@hegel.explicit_test_case(x=1)` | `explicit_test_cases = list(list(x = 1))` |
+| `hegel.StateMachine` | `hegel_stateful()` |
+| `@hegel.rule()` | a function in `actions` |
+| `@hegel.invariant(always_run=True)` | `always` |
 
 ## Different because R is
 
@@ -32,6 +35,7 @@ packages write to the working directory.
 
 ## Not here yet
 
-Stateful tests, `recursive()` and `deferred()` generators, and `from_lark()`. For
+`recursive()` and `deferred()` generators, `from_lark()`, and pools of values and several
+workers in stateful tests. For
 recursive data, see [Making inputs](generators.html#nested-values).
 [DESIGN.md](https://github.com/DyfanJones/hegel-r/blob/main/DESIGN.md) has the full list.
