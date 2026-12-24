@@ -97,21 +97,34 @@ do_draw.hegel_element <- function(generator, tc) draw_elements(generator, tc, ON
 
 ONE <- c(1, 1)
 
-# Draw several columns of these together, as a list of equally long vectors.
-# `unique` gives the columns that can't have repeated values.
-draw_rows <- function(columns, tc, size, unique) {
-  specs <- lapply(columns, function(g) {
+# What C needs to know to draw several of these together.
+row_specs <- function(columns) {
+  lapply(columns, function(g) {
     list(
       g$kind, g$min, g$max, g$flags, g$p, if (!is.null(g$strings)) string_handles(g),
       label_of(g$name)
     )
   })
+}
+
+# Draw several columns together, as a list of equally long vectors. `unique` gives
+# the columns that can't have repeated values.
+draw_rows <- function(columns, tc, size, unique, specs = NULL) {
+  if (is.null(specs)) specs <- row_specs(columns)
   out <- or_stop(.Call(C_draw_rows, tc$handle, specs, size, unique, label_of("data_frame_row")))
   for (i in seq_along(columns)) {
-    attrs <- columns[[i]]$attrs
+    attrs <- .subset2(columns, i)$attrs
     if (!is.null(attrs)) attributes(out[[i]]) <- attrs
   }
   out
+}
+
+# Worked out when a generator is made, unless it has strings. Those hold pointers,
+# which don't survive the generator being saved.
+fixed_specs <- function(columns) {
+  if (!all_elements(columns)) return(NULL)
+  if (!all(vapply(columns, function(g) is.null(g$strings), NA))) return(NULL)
+  row_specs(columns)
 }
 
 all_elements <- function(gens) all(vapply(gens, inherits, NA, "hegel_element"))
@@ -549,7 +562,7 @@ gs_tuples <- function(...) {
   for (g in gens) check_generator(g, "...")
   new_generator(
     "hegel_tuples", elements = gens, fast = length(gens) > 0L && all_elements(gens),
-    name = "tuples"
+    specs = fixed_specs(gens), name = "tuples"
   )
 }
 
@@ -557,7 +570,7 @@ gs_tuples <- function(...) {
 do_draw.hegel_tuples <- function(generator, tc) {
   elements <- generator$elements
   if (!generator$fast) return(lapply(elements, function(g) draw_in_span(tc, g)))
-  out <- draw_rows(elements, tc, ONE, integer())
+  out <- draw_rows(elements, tc, ONE, integer(), generator$specs)
   names(out) <- names(elements)
   out
 }
@@ -785,7 +798,7 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
   }
   new_generator(
     "hegel_data_frames", columns = columns, ptypes = ptypes, size = size, unique = which(unique),
-    fast = all_elements(columns), name = "data_frames"
+    fast = all_elements(columns), specs = fixed_specs(columns), name = "data_frames"
   )
 }
 
@@ -793,7 +806,7 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
 do_draw.hegel_data_frames <- function(generator, tc) {
   columns <- generator$columns
   out <- if (generator$fast) {
-    draw_rows(columns, tc, generator$size, generator$unique)
+    draw_rows(columns, tc, generator$size, generator$unique, generator$specs)
   } else {
     draw_mixed_rows(generator, tc)
   }

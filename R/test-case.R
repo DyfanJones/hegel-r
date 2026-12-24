@@ -114,9 +114,8 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
   }
 
   class(tc) <- "hegel_test_case"
-  lockEnvironment(tc, bindings = TRUE)
-  unlockBinding("handle", tc)
-  unlockBinding("wants_output", tc)
+  lockEnvironment(tc)
+  for (name in setdiff(ls(tc), c("handle", "wants_output"))) lockBinding(name, tc)
   reset_test_case(tc, length(draws))
   tc
 }
