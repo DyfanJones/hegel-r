@@ -39,6 +39,7 @@ reference:
   - gs_collections
   - gs_data_frames
   - gs_combinators
+  - gs_anything
   - hegel_examples
   - new_generator
 - title: Settings

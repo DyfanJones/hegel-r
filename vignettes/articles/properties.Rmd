@@ -97,6 +97,24 @@ hegel_test(function(tc) {
 })
 ```
 
+`gs_anything()` goes further, and tries any R data. This function should always say `TRUE` or
+`FALSE`:
+
+```{r, error=TRUE}
+is_blank <- function(x) {
+  if (is.null(x) || x == "") TRUE else FALSE
+}
+
+hegel_test(function(tc) {
+  x <- tc$draw(gs_anything())
+  stopifnot(is_blank(x) %in% c(TRUE, FALSE))
+})
+```
+
+It is a good test for functions that check their input. For functions that need a certain
+kind of input, the rule is usually that anything else gives your own error message, and not
+a confusing one from R.
+
 ## Tips
 
 - **Don't write your function again in the test.** It will have the same bugs. Check

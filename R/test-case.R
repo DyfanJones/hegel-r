@@ -173,8 +173,16 @@ plain_code <- function(x) {
 }
 
 readable_code <- function(x) {
-  code <- if (identical(class(x), "character") && is.null(attributes(x))) {
+  code <- if ((is.character(x) || is.list(x)) && !is.object(x) && length(x) && !is.null(names(x)) &&
+                all(names(x) %in% "")) {
+    # c() and list() can't give names that are all empty.
+    sprintf("structure(%s, names = %s)", format_value(unname(x)), plain_code(names(x)))
+  } else if (is.atomic(x) && !is.object(x) && identical(names(attributes(x)), "dim") && length(dim(x)) == 2L) {
+    sprintf("matrix(%s, nrow = %d, ncol = %d)", format_value(as.vector(x)), nrow(x), ncol(x))
+  } else if (is.character(x) && !is.object(x) && all(names(attributes(x)) %in% "names")) {
     text_code(x)
+  } else if (is.list(x) && !is.object(x) && length(x) && all(names(attributes(x)) %in% "names")) {
+    list_code(x)
   } else if (identical(class(x), "Date")) {
     sprintf("as.Date(%s)", plain_code(iso_date(as.POSIXlt(x))))
   } else if (identical(class(x), c("POSIXct", "POSIXt")) && is.character(attr(x, "tzone"))) {
@@ -187,6 +195,8 @@ readable_code <- function(x) {
       "factor(%s, levels = %s%s)", plain_code(as.character(x)), plain_code(levels(x)),
       if (is.ordered(x)) ", ordered = TRUE" else ""
     )
+  } else if (identical(class(x), "data.frame") && length(x) == 0L) {
+    if (nrow(x) == 0L) "data.frame()" else sprintf("data.frame(row.names = 1:%d)", nrow(x))
   } else if (identical(class(x), "data.frame")) {
     columns <- gsub("\n", "\n  ", vapply(x, format_value, ""), fixed = TRUE)
     syntactic <- make.names(names(x)) == names(x)
@@ -200,7 +210,7 @@ readable_code <- function(x) {
 
 # as.POSIXct() can differ in how it orders its attributes.
 same_value <- function(x, y) {
-  isTRUE(all.equal(x, y, tolerance = 0)) && identical(class(x), class(y)) &&
+  isTRUE(all.equal(x, y, tolerance = 0, check.environment = FALSE)) && identical(class(x), class(y)) &&
     (!is.character(x) || identical(Encoding(x), Encoding(y)))
 }
 
@@ -212,7 +222,24 @@ text_code <- function(x) {
   codes <- vapply(enc2utf8(x), quote_text, "", USE.NAMES = FALSE)
   latin1 <- Encoding(x) == "latin1"
   codes[latin1] <- sprintf('iconv(%s, "UTF-8", "latin1")', codes[latin1])
-  if (length(codes) == 1L) codes else sprintf("c(%s)", paste(codes, collapse = ", "))
+  if (length(codes) == 1L && is.null(names(x))) return(codes)
+  sprintf("c(%s)", paste0(name_codes(x), codes, collapse = ", "))
+}
+
+# Elements in the same way as other values. On one line if they fit.
+list_code <- function(x) {
+  codes <- paste0(name_codes(x), vapply(x, format_value, "", USE.NAMES = FALSE))
+  one_line <- sprintf("list(%s)", paste(codes, collapse = ", "))
+  if (nchar(one_line) <= 80L && !any(grepl("\n", codes, fixed = TRUE))) return(one_line)
+  paste0("list(\n", paste0("  ", gsub("\n", "\n  ", codes, fixed = TRUE), collapse = ",\n"), "\n)")
+}
+
+# `name = ` for each element, or nothing for one without a name.
+name_codes <- function(x) {
+  nms <- names(x)
+  if (is.null(nms)) return(rep("", length(x)))
+  simple <- make.names(nms) == nms & !grepl("[^ -~]", nms, perl = TRUE)
+  ifelse(nms == "", "", paste0(ifelse(simple, nms, vapply(nms, quote_text, "")), " = "))
 }
 
 quote_text <- function(s) {
@@ -222,6 +249,8 @@ quote_text <- function(s) {
   known <- c("\\" = "\\\\", "\"" = "\\\"", "\n" = "\\n", "\t" = "\\t", "\r" = "\\r")
   escape <- code < 32L | code == 127L |
     (code > 127L & (!l10n_info()[["UTF-8"]] | grepl("^[\\p{Z}\\p{C}]", chars, perl = TRUE)))
+  # R on Windows can't read a string with both an escape and one of these as itself.
+  if (any(escape & !chars %in% names(known))) escape <- escape | code > 65535L
   out <- ifelse(escape, sprintf(ifelse(code > 65535L, "\\U%08x", "\\u%04x"), code), chars)
   simple <- chars %in% names(known)
   out[simple] <- known[chars[simple]]
