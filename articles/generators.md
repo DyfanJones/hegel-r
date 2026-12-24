@@ -1,0 +1,169 @@
+# Making inputs
+
+``` r
+
+library(hegel)
+```
+
+A generator describes values to try. This guide shows how to build the
+inputs your function needs. The
+[reference](https://dyfanjones.github.io/hegel-r/reference/index.md)
+lists every generator.
+
+## Pick a generator
+
+| You need | Use |
+|----|----|
+| One number, string or `TRUE`/`FALSE` | [`gs_integers()`](https://dyfanjones.github.io/hegel-r/reference/gs_numbers.md), [`gs_doubles()`](https://dyfanjones.github.io/hegel-r/reference/gs_numbers.md), [`gs_text()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md), [`gs_booleans()`](https://dyfanjones.github.io/hegel-r/reference/gs_numbers.md) |
+| A vector | `gs_vectors(gs_integers())` |
+| A list | `gs_lists(gs_text())`, or `gs_tuples(a = ..., b = ...)` for fixed elements |
+| One of a few choices | `gs_sampled_from(c("left", "right"))` |
+| Dates, times and factors | [`gs_dates()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_datetimes()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_factors()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md) |
+| A data frame | `gs_data_frames(id = ..., value = ...)` |
+| Text in a certain format | `gs_from_regex("[A-Z]{2}[0-9]{4}")`, [`gs_emails()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md), [`gs_urls()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md) |
+| A value or `NULL` | `gs_optional(gs_integers())` |
+
+Generators for single values take `allow_na = TRUE` to include missing
+values.
+
+## Change values
+
+[`gs_map()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md)
+puts each value through a function:
+
+``` r
+
+even <- gs_integers(0, 50) |> gs_map(\(x) x * 2L)
+unlist(hegel_examples(even, 5))
+```
+
+    ## [1]  0 28 28 60 50
+
+[`gs_filter()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md)
+keeps the values that pass a test. Use it when most of them do. If few
+pass, the run is slow or stops with an error, so build valid values
+directly, as above.
+
+``` r
+
+not_zero <- gs_integers(-5, 5) |> gs_filter(\(x) x != 0)
+unlist(hegel_examples(not_zero, 5))
+```
+
+    ## [1] -2 -2  1  3  2
+
+## Values that depend on each other
+
+[`gs_composite()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md)
+turns a function with several draws into one generator:
+
+``` r
+
+date_ranges <- gs_composite(function(tc) {
+  start <- tc$draw(gs_dates("2026-01-01", "2026-12-31"))
+  days <- tc$draw(gs_integers(0, 30))
+  list(start = start, end = start + days)
+})
+str(hegel_examples(date_ranges, 2))
+```
+
+    ## List of 2
+    ##  $ :List of 2
+    ##   ..$ start: Date[1:1], format: "2026-01-01"
+    ##   ..$ end  : Date[1:1], format: "2026-01-01"
+    ##  $ :List of 2
+    ##   ..$ start: Date[1:1], format: "2026-12-31"
+    ##   ..$ end  : Date[1:1], format: "2027-01-25"
+
+You can also draw straight into your test, one value after another. Use
+[`gs_composite()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md)
+when several tests need the same thing.
+
+## Data frames
+
+Give a generator for each column. For an ID that never repeats, use
+`gs_vectors(..., unique = TRUE)`:
+
+``` r
+
+orders <- gs_data_frames(
+  id = gs_vectors(gs_integers(1, 1000), unique = TRUE),
+  group = gs_factors(c("a", "b")),
+  value = gs_integers(0, 100, allow_na = TRUE),
+  min_rows = 1,
+  max_rows = 4
+)
+hegel_examples(orders, 2)
+```
+
+    ## [[1]]
+    ##   id group value
+    ## 1  1     a     0
+    ## 
+    ## [[2]]
+    ##   id group value
+    ## 1  6     a    89
+
+Without `min_rows`, some data frames have no rows. Leave it out if you
+can, because they often cause bugs. For a tibble, add
+`|> gs_map(tibble::as_tibble)`.
+
+## Nested values
+
+For values that contain more of the same, such as JSON, write a function
+that calls itself. Give it a depth, so that it ends:
+
+``` r
+
+json <- function(depth = 2) {
+  value <- gs_one_of(gs_integers(), gs_booleans(), gs_text(max_size = 5))
+  if (depth == 0) return(value)
+  gs_one_of(value, gs_lists(json(depth - 1), max_size = 3))
+}
+str(hegel_examples(json(), 4))
+```
+
+    ## List of 4
+    ##  $ : int 0
+    ##  $ : int 2047
+    ##  $ : logi FALSE
+    ##  $ :List of 3
+    ##   ..$ :List of 3
+    ##   .. ..$ : chr "TRUE"
+    ##   .. ..$ : chr ""
+    ##   .. ..$ : int 1813
+    ##   ..$ :List of 3
+    ##   .. ..$ : int 13559108
+    ##   .. ..$ : chr "\U{045f2d}"
+    ##   .. ..$ : logi TRUE
+    ##   ..$ :List of 1
+    ##   .. ..$ : int 263
+
+## Your own kind of generator
+
+Any of the above can go in a function, which is enough for most
+packages:
+
+``` r
+
+gs_postcodes <- function() gs_from_regex("[A-Z]{2}[0-9]{1,2} [0-9][A-Z]{2}")
+unlist(hegel_examples(gs_postcodes(), 3))
+```
+
+    ## [1] "AA0 0AA" "GH5 2WJ" "RH6 7AZ"
+
+If you want an object with options that others can inspect, see
+[`new_generator()`](https://dyfanjones.github.io/hegel-r/reference/new_generator.md).
+
+## Good generators shrink well
+
+hegel shrinks towards simple values: zero, empty, and the first choice.
+So put the simplest option first in
+[`gs_sampled_from()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md)
+and
+[`gs_one_of()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md).
+
+Make every random choice with a generator too.
+[`runif()`](https://rdrr.io/r/stats/Uniform.html) and
+[`sample()`](https://rdrr.io/r/base/sample.html) work inside a test, and
+give the same numbers each time, but hegel can’t shrink them.

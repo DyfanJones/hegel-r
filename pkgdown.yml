@@ -1,0 +1,15 @@
+pandoc: 3.8.3
+pkgdown: 2.2.1
+pkgdown_sha: ~
+articles:
+  articles/compiled-code: compiled-code.html
+  articles/failures: failures.html
+  articles/generators: generators.html
+  articles/hegel-users: hegel-users.html
+  hegel: hegel.html
+  articles/properties: properties.html
+  testthat: testthat.html
+last_built: 2026-12-24T13:58Z
+urls:
+  reference: https://dyfanjones.github.io/hegel-r/reference
+  article: https://dyfanjones.github.io/hegel-r/articles
