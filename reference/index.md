@@ -52,6 +52,8 @@ Generators describe the values to try. Their names start with `gs_`.
   [`gs_composite()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md)
   [`gs_builds()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md)
   : Choose and combine generators
+- [`gs_anything()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md)
+  : Any R data
 - [`hegel_examples()`](https://dyfanjones.github.io/hegel-r/reference/hegel_examples.md)
   : See what a generator makes
 - [`new_generator()`](https://dyfanjones.github.io/hegel-r/reference/new_generator.md)

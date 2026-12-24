@@ -169,6 +169,26 @@ files from other people.</p>
 <span>  <span class="va">result</span> <span class="op">&lt;-</span> <span class="kw"><a href="https://rdrr.io/r/base/conditions.html" class="external-link">tryCatch</a></span><span class="op">(</span><span class="fu">parse_number</span><span class="op">(</span><span class="va">x</span><span class="op">)</span>, error <span class="op">=</span> <span class="va">conditionMessage</span><span class="op">)</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">is.numeric</a></span><span class="op">(</span><span class="va">result</span><span class="op">)</span> <span class="op">||</span> <span class="va">result</span> <span class="op">==</span> <span class="st">"`x` is not a number."</span><span class="op">)</span></span>
 <span><span class="op">}</span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="../reference/gs_anything.html">gs_anything()</a></code> goes further, and tries any R data. This
+function should always say <code>TRUE</code> or <code>FALSE</code>:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">is_blank</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NULL.html" class="external-link">is.null</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">||</span> <span class="va">x</span> <span class="op">==</span> <span class="st">""</span><span class="op">)</span> <span class="cn">TRUE</span> <span class="kw">else</span> <span class="cn">FALSE</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="fu"><a href="../reference/hegel_test.html">hegel_test</a></span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">tc</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">x</span> <span class="op">&lt;-</span> <span class="va">tc</span><span class="op">$</span><span class="fu">draw</span><span class="op">(</span><span class="fu"><a href="../reference/gs_anything.html">gs_anything</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu">is_blank</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">TRUE</span>, <span class="cn">FALSE</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">## <span style="color: #BBBB00; font-weight: bold;">Error</span><span style="font-weight: bold;"> in `if (is.null(x) || x == "") ...`:</span></span></span>
+<span><span class="co">## <span style="color: #BBBB00;">!</span> x &lt;- list()</span></span>
+<span><span class="co">## missing value where TRUE/FALSE needed</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">## To reproduce this failure, add this argument to hegel_test():</span></span>
+<span><span class="co">##     reproduce_failure = "AAIAAAAACgEAAAAEAQA="</span></span></code></pre>
+<p>It is a good test for functions that check their input. For functions
+that need a certain kind of input, the rule is usually that anything
+else gives your own error message, and not a confusing one from R.</p>
 </div>
 <div class="section level2">
 <h2 id="tips">Tips<a class="anchor" aria-label="anchor" href="#tips"></a>

@@ -22,6 +22,7 @@ lists every generator.
 | A data frame | `gs_data_frames(id = ..., value = ...)` |
 | Text in a certain format | `gs_from_regex("[A-Z]{2}[0-9]{4}")`, [`gs_emails()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md), [`gs_urls()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md) |
 | A value or `NULL` | `gs_optional(gs_integers())` |
+| Any R data at all | [`gs_anything()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md) |
 
 Generators for single values take `allow_na = TRUE` to include missing
 values.

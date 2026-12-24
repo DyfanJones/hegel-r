@@ -114,6 +114,33 @@ hegel_test(function(tc) {
 })
 ```
 
+[`gs_anything()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md)
+goes further, and tries any R data. This function should always say
+`TRUE` or `FALSE`:
+
+``` r
+
+is_blank <- function(x) {
+  if (is.null(x) || x == "") TRUE else FALSE
+}
+
+hegel_test(function(tc) {
+  x <- tc$draw(gs_anything())
+  stopifnot(is_blank(x) %in% c(TRUE, FALSE))
+})
+```
+
+    ## Error in `if (is.null(x) || x == "") ...`:
+    ## ! x <- list()
+    ## missing value where TRUE/FALSE needed
+    ## 
+    ## To reproduce this failure, add this argument to hegel_test():
+    ##     reproduce_failure = "AAIAAAAACgEAAAAEAQA="
+
+It is a good test for functions that check their input. For functions
+that need a certain kind of input, the rule is usually that anything
+else gives your own error message, and not a confusing one from R.
+
 ## Tips
 
 - **Don’t write your function again in the test.** It will have the same
