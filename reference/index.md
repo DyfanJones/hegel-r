@@ -28,6 +28,8 @@ Generators describe the values to try. Their names start with `gs_`.
   [`gs_ip_addresses()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md)
   [`gs_uuids()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md)
   : Strings and raw vectors
+- [`gs_from_lark()`](https://dyfanjones.github.io/hegel-r/reference/gs_from_lark.md)
+  : Text from a grammar
 - [`gs_factors()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
   [`gs_dates()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
   [`gs_datetimes()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)

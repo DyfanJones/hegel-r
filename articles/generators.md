@@ -21,6 +21,7 @@ lists every generator.
 | Dates, times and factors | [`gs_dates()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_datetimes()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_factors()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md) |
 | A data frame | `gs_data_frames(id = ..., value = ...)` |
 | Text in a certain format | `gs_from_regex("[A-Z]{2}[0-9]{4}")`, [`gs_emails()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md), [`gs_urls()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md) |
+| Text that follows a grammar | [`gs_from_lark()`](https://dyfanjones.github.io/hegel-r/reference/gs_from_lark.md) |
 | A value or `NULL` | `gs_optional(gs_integers())` |
 | Any R data at all | [`gs_anything()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md) |
 
@@ -79,6 +80,38 @@ str(hegel_examples(date_ranges, 2))
 You can also draw straight into your test, one value after another. Use
 [`gs_composite()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md)
 when several tests need the same thing.
+
+## Text that follows rules
+
+For text that a pattern can describe, use
+[`gs_from_regex()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md).
+For anything with structure, such as code or a file format,
+[`gs_from_lark()`](https://dyfanjones.github.io/hegel-r/reference/gs_from_lark.md)
+takes a grammar:
+
+``` r
+
+settings <- gs_from_lark(r"---(
+  start: line+
+  line: NAME "=" value "\n"
+  value: NUMBER | "true" | "false" | list
+  list: "[" [value ("," value)*] "]"
+  NAME: /[a-z]{1,5}/
+  NUMBER: /[0-9]{1,3}/
+)---", max_size = 40)
+cat(hegel_examples(settings, 6)[[6]])
+```
+
+    ## zbady=975
+    ## hknpp=526
+    ## dhfct=3
+    ## w=532
+
+This makes valid but unusual input for a parser, which is hard to write
+by hand. Small letters are for rules, and capitals are for pieces of
+text. The [help
+page](https://dyfanjones.github.io/hegel-r/reference/gs_from_lark.md)
+explains the rest.
 
 ## Data frames
 
