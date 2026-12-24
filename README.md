@@ -51,7 +51,8 @@ test_that("my_sort() matches sort()", {
 
 `tc` is the test case. `tc$draw()` gets a value from a generator, and the rest is
 an ordinary test. Any error counts as a failure, so `expect_*()` and
-`stopifnot()` both work.
+`stopifnot()` both work. See `vignette("testthat", package = "hegel")` for more on
+using the two together.
 
 ## If you know Hegel
 

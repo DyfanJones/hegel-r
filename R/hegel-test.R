@@ -162,13 +162,15 @@ one_line <- function(x) {
 # Run the test once. Returns its status and, if it failed, why.
 run_case <- function(test_fn, tc, warnings) {
   origin <- NULL
+  srcref <- NULL
   set.seed(1L)
-  done <- function(status) function(e) list(status = status)
+  # One handler for every kind of error, sorted out in end_case(): R charges for
+  # each one, and this runs for every test case.
   result <- tryCatch(
     withCallingHandlers(
       {
         test_fn(tc)
-        list(status = STATUS_VALID)
+        case_passed
       },
       # testthat would otherwise count every test case as an expectation.
       expectation_success = muffle_expectation,
@@ -181,19 +183,32 @@ run_case <- function(test_fn, tc, warnings) {
       error = function(e) {
         # An error the test catches itself also gets here; the last one counts.
         if (!inherits(e, c("hegel_case_signal", "hegel_invalid_argument"))) {
-          origin <<- failure_origin(e, sys.calls())
+          calls <- sys.calls()
+          origin <<- failure_origin(e, calls)
+          srcref <<- failure_srcref(calls)
         }
       }
     ),
-    hegel_stop_test = done(STATUS_OVERRUN),
-    hegel_assume_failed = done(STATUS_INVALID),
-    # A mistake in how hegel is used, not a failure of the property.
-    hegel_invalid_argument = function(e) list(misuse = e),
-    error = function(e) list(status = STATUS_FAILED, condition = e, origin = origin)
+    error = end_case
   )
-  # Raised out here, as the `error` handler above would catch it.
-  if (!is.null(result$misuse)) stop(result$misuse)
+  if (result$status == STATUS_FAILED) {
+    result$origin <- origin
+    # testthat reports this line. Left alone, it gives the call to hegel_test().
+    if (is.list(result$condition) && is.null(result$condition$srcref)) {
+      result$condition$srcref <- srcref
+    }
+  }
   result
+}
+
+case_passed <- list(status = STATUS_VALID)
+
+end_case <- function(e) {
+  if (inherits(e, "hegel_stop_test")) return(list(status = STATUS_OVERRUN))
+  if (inherits(e, "hegel_assume_failed")) return(list(status = STATUS_INVALID))
+  # A mistake in how hegel is used, not a failure of the property.
+  if (inherits(e, "hegel_invalid_argument")) stop(e)
+  list(status = STATUS_FAILED, condition = e)
 }
 
 # The engine shrinks each distinct bug separately and needs a stable name for
@@ -210,6 +225,12 @@ failure_origin <- function(e, calls) {
   }
   text <- if (is.null(where)) "" else paste(deparse(where, nlines = 3L), collapse = " ")
   paste(class(e)[[1L]], "at", substr(enc2utf8(text), 1L, 300L))
+}
+
+# Where in the test function that call is, if R kept the source.
+failure_srcref <- function(calls) {
+  i <- last_test_frame(calls)
+  if (i > 0L && i < length(calls)) attr(calls[[i + 1L]], "srcref")
 }
 
 # The frame of the user's function: the last call to `test_fn`, after any calls

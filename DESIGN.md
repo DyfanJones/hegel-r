@@ -76,7 +76,8 @@ bug separately and needs a stable name for each. Messages often include the
 input, so we use the call in the test's body that failed.
 
 **The test's own condition is raised.** We add the drawn values to its message and
-keep its class, call and source location, so testthat points at the right line.
+keep its class and call. We also record which line of the test function failed, as
+testthat would otherwise point to the call to `hegel_test()`.
 
 **Names of draws come from the source.** We look for `x <- tc$draw(...)` in the
 test's body, as Hegel does for Python. Numbering follows Hegel's rules.

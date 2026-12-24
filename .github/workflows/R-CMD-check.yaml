@@ -83,7 +83,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           dependencies: ${{ matrix.config.no-adorn && '"hard"' || '"all"' }}
-          extra-packages: any::rcmdcheck, any::testthat
+          extra-packages: any::rcmdcheck, any::testthat, any::litedown
           needs: check
           # Its check for pandoc resolves every dependency, adorn included.
           install-pandoc: false
