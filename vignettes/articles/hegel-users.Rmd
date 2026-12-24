@@ -1,0 +1,37 @@
+---
+title: "If you know Hegel or Hypothesis"
+---
+
+hegel runs on the same engine as Hegel's other frontends, and the API follows them.
+
+| Python | R |
+|---|---|
+| `@hegel.test` on a function of `tc` | `hegel_test(function(tc) ...)` |
+| `gs.integers()`, `gs.text()`, ... | `gs_integers()`, `gs_text()`, ... |
+| `tc.draw()`, `tc.assume()`, `tc.note()`, `tc.target()`, ... | `tc$draw()`, `tc$assume()`, `tc$note()`, `tc$target()`, ... |
+| `gs.integers().map(f)` | `gs_integers() \|> gs_map(f)` |
+| `hegel.test(test_cases=500)` | `hegel_test(..., test_cases = 500)` |
+| `hegel.Settings(...)` | `hegel_settings(...)` |
+| `@hegel.reproduce_failure("...")` | `reproduce_failure = "..."` |
+| `@hegel.explicit_test_case(x=1)` | `explicit_test_cases = list(list(x = 1))` |
+
+## Different because R is
+
+| Python | R |
+|---|---|
+| `gs.floats()` | `gs_doubles()` |
+| `gs.lists()` | `gs_vectors()` for atomic vectors, `gs_lists()` for lists |
+| `gs.fixed_dicts({"a": ...})` | `gs_tuples(a = ...)`, which gives a named list |
+| `temporal.instants()` | `gs_datetimes()`, which gives `POSIXct` |
+| | `gs_factors()`, `gs_data_frames()`, and `allow_na = TRUE` for missing values |
+
+There is no decorator. `test_that()` finds your tests, so put `hegel_test()` inside it.
+
+Failures aren't saved between runs unless you set `database`, because CRAN doesn't let
+packages write to the working directory.
+
+## Not here yet
+
+Stateful tests, `recursive()` and `deferred()` generators, and `from_lark()`. For
+recursive data, see [Making inputs](generators.html#nested-values).
+[DESIGN.md](https://github.com/DyfanJones/hegel-r/blob/main/DESIGN.md) has the full list.

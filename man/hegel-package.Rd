@@ -11,6 +11,7 @@ Property-based testing for R. State a property that should hold for all inputs, 
 \seealso{
 Useful links:
 \itemize{
+  \item \url{https://dyfanjones.github.io/hegel-r/}
   \item \url{https://github.com/DyfanJones/hegel-r}
   \item Report bugs at \url{https://github.com/DyfanJones/hegel-r/issues}
 }

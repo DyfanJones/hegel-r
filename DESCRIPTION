@@ -14,13 +14,14 @@ Description: Property-based testing for R. State a property that should hold
     cases, such as missing values and zero-length vectors, and failures are
     reported as 'testthat' expectations.
 License: MIT + file LICENSE
-URL: https://github.com/DyfanJones/hegel-r
+URL: https://dyfanjones.github.io/hegel-r/, https://github.com/DyfanJones/hegel-r
 BugReports: https://github.com/DyfanJones/hegel-r/issues
 Depends: R (>= 4.1.0)
 Suggests:
     litedown,
     testthat (>= 3.0.0)
 VignetteBuilder: litedown
+Config/Needs/website: pkgdown, rmarkdown
 Config/testthat/edition: 3
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)

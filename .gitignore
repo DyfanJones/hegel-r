@@ -12,3 +12,4 @@ src/rust/vendor.tar.xz
 src/rust/.cargo
 *.Rcheck
 *.tar.gz
+docs
