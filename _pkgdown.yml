@@ -1,0 +1,45 @@
+url: https://dyfanjones.github.io/hegel-r/
+
+template:
+  bootstrap: 5
+
+navbar:
+  structure:
+    left: [intro, articles, reference]
+    right: [search, github]
+
+articles:
+- title: Guides
+  navbar: ~
+  contents:
+  - testthat
+  - articles/properties
+  - articles/generators
+  - articles/failures
+  - articles/compiled-code
+- title: Coming from Python
+  navbar: Coming from Python
+  contents:
+  - articles/hegel-users
+
+reference:
+- title: Write a test
+  contents:
+  - hegel_test
+  - test_case
+- title: Make inputs
+  desc: Generators describe the values to try. Their names start with `gs_`.
+  contents:
+  - gs_numbers
+  - gs_strings
+  - gs_dates
+  - gs_collections
+  - gs_data_frames
+  - gs_combinators
+  - hegel_examples
+  - new_generator
+- title: Settings
+  contents:
+  - hegel_settings
+  - profiles
+  - engine_version

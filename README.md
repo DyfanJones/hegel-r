@@ -51,53 +51,22 @@ test_that("my_sort() matches sort()", {
 
 `tc` is the test case. `tc$draw()` gets a value from a generator, and the rest is
 an ordinary test. Any error counts as a failure, so `expect_*()` and
-`stopifnot()` both work. See `vignette("testthat", package = "hegel")` for more on
-using the two together.
+`stopifnot()` both work.
 
-## If you know Hegel
+## Guides
 
-The API follows Hegel's other frontends:
+- [Get started](https://dyfanjones.github.io/hegel-r/articles/hegel.html)
+- [Using hegel with testthat](https://dyfanjones.github.io/hegel-r/articles/testthat.html)
+- [What to test](https://dyfanjones.github.io/hegel-r/articles/properties.html):
+  patterns for finding rules
+- [Making inputs](https://dyfanjones.github.io/hegel-r/articles/generators.html):
+  vectors, data frames, nested values and your own
+- [When a test fails](https://dyfanjones.github.io/hegel-r/articles/failures.html):
+  reading, reproducing and fixing failures
+- [Testing C, C++ and Rust code](https://dyfanjones.github.io/hegel-r/articles/compiled-code.html)
+- [If you know Hegel or Hypothesis](https://dyfanjones.github.io/hegel-r/articles/hegel-users.html)
 
-| Python | R |
-|---|---|
-| `@hegel.test` on a function of `tc` | `hegel_test(function(tc) ...)` |
-| `gs.integers()`, `gs.text()`, ... | `gs_integers()`, `gs_text()`, ... |
-| `tc.draw()`, `tc.assume()`, `tc.note()`, `tc.target()`, ... | `tc$draw()`, `tc$assume()`, `tc$note()`, `tc$target()`, ... |
-| `gs.integers().map(f)` | `gs_integers() \|> gs_map(f)` |
-| `hegel.test(test_cases=500)` | `hegel_test(..., test_cases = 500)` |
-| `hegel.Settings(...)` | `hegel_settings(...)` |
-| `@hegel.reproduce_failure("...")` | `reproduce_failure = "..."` |
-| `@hegel.explicit_test_case(x=1)` | `explicit_test_cases = list(list(x = 1))` |
-
-These differ, because R does:
-
-| Python | R |
-|---|---|
-| `gs.floats()` | `gs_doubles()` |
-| `gs.lists()` | `gs_vectors()` for atomic vectors, `gs_lists()` for lists |
-| `gs.fixed_dicts({"a": ...})` | `gs_tuples(a = ...)`, which gives a named list |
-| `temporal.instants()` | `gs_datetimes()`, which gives `POSIXct` |
-| | `gs_factors()`, `gs_data_frames()`, and `allow_na = TRUE` for missing values |
-
-## Generators
-
-- Numbers and logicals: `gs_integers()`, `gs_doubles()`, `gs_booleans()`,
-  `gs_weighted_booleans()`
-- Strings and bytes: `gs_text()`, `gs_characters()`, `gs_from_regex()`,
-  `gs_binary()`, `gs_emails()`, `gs_urls()`, `gs_domains()`,
-  `gs_ip_addresses()`, `gs_uuids()`
-- Factors, dates and times: `gs_factors()`, `gs_dates()`, `gs_datetimes()`
-- Data frames: `gs_data_frames()`
-- Collections: `gs_vectors()`, `gs_lists()`, `gs_tuples()`,
-  `gs_permutations()`, `gs_subsequences()`, `gs_samples()`
-- Choosing and combining: `gs_just()`, `gs_none()`, `gs_sampled_from()`,
-  `gs_one_of()`, `gs_optional()`, `gs_map()`, `gs_filter()`, `gs_flat_map()`,
-  `gs_composite()`, `gs_builds()`
-
-`hegel_examples()` shows what a generator makes.
-
-For packages with C, C++ or Rust code, `gs_text(encodings = c("UTF-8", "latin1"))`
-checks that text is handled correctly in both.
+The [reference](https://dyfanjones.github.io/hegel-r/reference/) lists every generator.
 
 ## Data frames
 
@@ -136,4 +105,4 @@ Inputs change on every run, except on CI and CRAN, where they are fixed. Use
 `seed` or `derandomize` to choose. Settings can also come from `hegel.toml` or
 `HEGEL_*` environment variables, as for every Hegel library.
 
-See [DESIGN.md](DESIGN.md) for how it works and what is planned.
+See [DESIGN.md](https://github.com/DyfanJones/hegel-r/blob/main/DESIGN.md) for how it works and what is planned.
