@@ -93,6 +93,25 @@ draw_elements <- function(g, tc, size) {
 #' @export
 do_draw.hegel_element <- function(generator, tc) draw_elements(generator, tc, c(1, 1))
 
+# Draw several columns of these together, as a list of equally long vectors.
+# `unique` gives the columns that can't have repeated values.
+draw_rows <- function(columns, tc, size, unique) {
+  specs <- lapply(columns, function(g) {
+    list(
+      g$kind, g$min, g$max, g$flags, g$p, if (!is.null(g$strings)) string_handle(g$strings),
+      label_of(g$name)
+    )
+  })
+  out <- or_stop(.Call(C_draw_rows, tc$handle, specs, size, unique, label_of("data_frame_row")))
+  for (i in seq_along(columns)) {
+    attrs <- columns[[i]]$attrs
+    if (!is.null(attrs)) attributes(out[[i]]) <- attrs
+  }
+  out
+}
+
+all_elements <- function(gens) all(vapply(gens, inherits, NA, "hegel_element"))
+
 # One whole number from `min` to `max`, which shrinks towards `min`.
 draw_whole <- function(tc, min, max) {
   or_stop(.Call(
@@ -158,10 +177,17 @@ gs_doubles <- function(min_value = NULL, max_value = NULL, allow_nan = NULL, all
   if (min > max) invalid_argument("`min_value` must not be greater than `max_value`.")
   if (is.null(allow_nan)) allow_nan <- min == -Inf && max == Inf
   if (is.null(allow_infinity)) allow_infinity <- min == -Inf || max == Inf
+  check_flag(allow_nan, "allow_nan")
+  check_flag(allow_infinity, "allow_infinity")
+  if (allow_nan && (min > -Inf || max < Inf)) {
+    invalid_argument("`allow_nan` can't be combined with a limit.")
+  }
+  if (allow_infinity && min > -Inf && max < Inf) {
+    invalid_argument("`allow_infinity` can't be combined with both limits.")
+  }
   element_generator(
     "doubles", 1L, double(), min, max,
-    allow_na = allow_na, nan = check_flag(allow_nan, "allow_nan"),
-    inf = check_flag(allow_infinity, "allow_infinity"),
+    allow_na = allow_na, nan = allow_nan, inf = allow_infinity,
     exclude_min = !is.null(min_value_exclusive), exclude_max = !is.null(max_value_exclusive),
     subnormal = check_flag(allow_subnormal, "allow_subnormal")
   )
@@ -413,7 +439,8 @@ gs_vectors <- function(elements, min_size = 0, max_size = NULL, unique = FALSE, 
 #' @export
 do_draw.hegel_vectors <- function(generator, tc) {
   elements <- generator$elements
-  if (!generator$unique && inherits(elements, "hegel_element")) {
+  if (inherits(elements, "hegel_element")) {
+    if (generator$unique) return(draw_rows(list(elements), tc, generator$size, 1L)[[1L]])
     return(draw_elements(elements, tc, generator$size))
   }
   values <- draw_collection(tc, elements, generator$size, generator$unique)
@@ -537,6 +564,9 @@ gs_samples <- function(elements, min_size = 0, max_size = NULL, replacement = TR
 #' Dates and times include ones that often cause bugs, such as leap days, the ends
 #' of years, and moments when clocks change. Failures shrink towards the first
 #' level, or towards the start of the year 2000.
+#'
+#' `gs_datetimes()` is much slower over a long period, as the engine looks for
+#' clock changes in every time zone. If a test is slow, set limits of a few years.
 #'
 #' @param levels Levels of the factor.
 #' @param ordered If `TRUE`, make ordered factors.
@@ -690,12 +720,27 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
   }
   new_generator(
     "hegel_data_frames", columns = columns, ptypes = ptypes, size = size, unique = which(unique),
-    name = "data_frames"
+    fast = all_elements(columns), name = "data_frames"
   )
 }
 
 #' @export
 do_draw.hegel_data_frames <- function(generator, tc) {
+  columns <- generator$columns
+  out <- if (generator$fast) {
+    draw_rows(columns, tc, generator$size, generator$unique)
+  } else {
+    draw_mixed_rows(generator, tc)
+  }
+  n <- length(out[[1L]])
+  names(out) <- names(columns)
+  attr(out, "row.names") <- .set_row_names(n)
+  class(out) <- "data.frame"
+  out
+}
+
+# The same as draw_rows(), for when some columns can only be drawn from R.
+draw_mixed_rows <- function(generator, tc) {
   columns <- generator$columns
   coll <- or_stop(.Call(C_collection_new, tc$handle, generator$size))
   on.exit(.Call(C_collection_free, coll))
@@ -720,16 +765,8 @@ do_draw.hegel_data_frames <- function(generator, tc) {
       rows[[length(rows) + 1L]] <- row
     }
   }
-  n <- length(rows)
-  out <- if (n == 0L) {
-    generator$ptypes
-  } else {
-    lapply(seq_along(columns), function(i) do.call(c, lapply(rows, .subset2, i)))
-  }
-  names(out) <- names(columns)
-  attr(out, "row.names") <- .set_row_names(n)
-  class(out) <- "data.frame"
-  out
+  if (length(rows) == 0L) return(generator$ptypes)
+  lapply(seq_along(columns), function(i) do.call(c, lapply(rows, .subset2, i)))
 }
 
 #' Choose and combine generators

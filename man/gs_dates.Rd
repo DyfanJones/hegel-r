@@ -54,6 +54,9 @@ Each generator makes a single value. Use \code{\link[=gs_vectors]{gs_vectors()}}
 Dates and times include ones that often cause bugs, such as leap days, the ends
 of years, and moments when clocks change. Failures shrink towards the first
 level, or towards the start of the year 2000.
+
+\code{gs_datetimes()} is much slower over a long period, as the engine looks for
+clock changes in every time zone. If a test is slow, set limits of a few years.
 }
 \examples{
 hegel_examples(gs_factors(c("low", "high")), 2)

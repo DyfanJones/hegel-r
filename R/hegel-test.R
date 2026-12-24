@@ -207,7 +207,10 @@ end_case <- function(e) {
   if (inherits(e, "hegel_stop_test")) return(list(status = STATUS_OVERRUN))
   if (inherits(e, "hegel_assume_failed")) return(list(status = STATUS_INVALID))
   # A mistake in how hegel is used, not a failure of the property.
-  if (inherits(e, "hegel_invalid_argument")) stop(e)
+  # The same goes for errors from the engine, which come from bridge.c.
+  if (inherits(e, "hegel_invalid_argument") || startsWith(conditionMessage(e), "libhegel error ")) {
+    stop(e)
+  }
   list(status = STATUS_FAILED, condition = e)
 }
 

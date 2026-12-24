@@ -65,8 +65,9 @@ S7.
 element is a span, which helps the engine shrink vectors.
 
 **Data frames are drawn by row.** Each row is a span, so the engine can remove whole
-rows as it shrinks. Drawing by column would be faster, but removing a row would then
-mean making the same change in every column. A `gs_vectors()` column only tells us
+rows as it shrinks. Drawing by column would mean making the same change in every
+column to remove one row. C draws the rows, unless a column needs R, such as one made
+with `gs_map()`. A `gs_vectors()` column only tells us
 what its values are like and whether they must be unique.
 
 **Factors, dates and date-times are vectors with attributes.** C makes the numbers and
@@ -100,6 +101,19 @@ classes. `test_that()` records them, and elsewhere a failure is a normal error.
 
 **adorn is optional.** `as_hegel_test()` is a thin wrapper over `hegel_test()`. It
 uses `formals = "replace"`, because the finished test doesn't take a test case.
+
+## Speed
+
+A test case costs about 45 µs of R, whatever it draws: error handlers, the random
+seed, and `tc`. The engine takes 5 to 15 µs for a small value. One `expect_*()` takes
+over 1,000 µs, so this rarely matters.
+
+What does matter is the number of calls between R and C, at 5 to 20 µs each with the
+R around them. So vectors and rows are each drawn in one call. Lists, tuples and
+anything with a function of the user's are drawn a value at a time.
+
+An unlimited `gs_datetimes()` takes about 170 µs a value inside the engine, against
+2 µs over one year, as it searches for clock changes in every time zone.
 
 ## Updating Hegel
 

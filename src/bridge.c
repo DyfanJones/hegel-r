@@ -465,26 +465,45 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
   return HEGEL_OK;
 }
 
+/* Span labels are 64-bit hashes, which R can't hold as numbers. Kept as raw. */
+static uint64_t as_label(SEXP x) {
+  uint64_t label;
+  if (TYPEOF(x) != RAWSXP || XLENGTH(x) != sizeof label) Rf_error("Invalid span label.");
+  memcpy(&label, RAW(x), sizeof label);
+  return label;
+}
+
+static const SEXPTYPE kind_types[] = {INTSXP, REALSXP, LGLSXP, STRSXP, REALSXP, REALSXP};
+
+/* Read what to draw. Any date options are the caller's to free. */
+static hegel_result_t read_element(element_t *e, hegel_date_options_t **options, SEXP kind,
+                                   SEXP min, SEXP max, SEXP flags, SEXP p, SEXP strings) {
+  e->kind = (draw_kind_t)Rf_asInteger(kind);
+  e->min = Rf_asReal(min);
+  e->max = Rf_asReal(max);
+  e->na = LOGICAL(flags)[0];
+  e->nan = LOGICAL(flags)[1];
+  e->inf = LOGICAL(flags)[2];
+  e->exclude_min = LOGICAL(flags)[3];
+  e->exclude_max = LOGICAL(flags)[4];
+  e->smallest = LOGICAL(flags)[5] ? 5e-324 : DBL_MIN;
+  /* `p` holds whatever else the kind needs: a probability, the weekday and month
+   * masks, or a precision. */
+  e->p = REAL(p)[0];
+  e->precision = e->kind == DRAW_TIMESTAMP ? (uint32_t)REAL(p)[0] : 0;
+  e->strings = e->kind == DRAW_CHARACTER ? get_ptr(strings, "string generator") : NULL;
+  *options = NULL;
+  hegel_result_t rc = e->kind == DRAW_DATE ? date_options(REAL(p), options) : HEGEL_OK;
+  e->dates = *options;
+  return rc;
+}
+
 SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
                    SEXP flags, SEXP p, SEXP strings) {
   hegel_test_case_t *tc = get_ptr(tc_, "test case");
-  static const SEXPTYPE types[] = {INTSXP, REALSXP, LGLSXP, STRSXP, REALSXP, REALSXP};
   element_t e;
-  e.kind = (draw_kind_t)Rf_asInteger(kind);
-  e.min = Rf_asReal(min);
-  e.max = Rf_asReal(max);
-  e.na = LOGICAL(flags)[0];
-  e.nan = LOGICAL(flags)[1];
-  e.inf = LOGICAL(flags)[2];
-  e.exclude_min = LOGICAL(flags)[3];
-  e.exclude_max = LOGICAL(flags)[4];
-  e.smallest = LOGICAL(flags)[5] ? 5e-324 : DBL_MIN;
-  /* `p` holds whatever else the kind needs: a probability, the weekday and month
-   * masks, or a precision. */
-  e.p = REAL(p)[0];
-  e.precision = e.kind == DRAW_TIMESTAMP ? (uint32_t)REAL(p)[0] : 0;
-  e.dates = NULL;
-  e.strings = e.kind == DRAW_CHARACTER ? get_ptr(strings, "string generator") : NULL;
+  hegel_date_options_t *options;
+  hegel_result_t rc = read_element(&e, &options, kind, min, max, flags, p, strings);
   R_xlen_t lo = (R_xlen_t)REAL(size)[0];
   /* Inf means no upper bound. */
   R_xlen_t hi = R_FINITE(REAL(size)[1]) ? (R_xlen_t)REAL(size)[1] : R_XLEN_T_MAX;
@@ -492,10 +511,7 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
   PROTECT_INDEX ipx;
   R_xlen_t cap = lo > 8 ? lo : (hi < 8 ? hi : 8), n = 0;
   SEXP out;
-  PROTECT_WITH_INDEX(out = Rf_allocVector(types[e.kind], cap), &ipx);
-  hegel_date_options_t *options = NULL;
-  hegel_result_t rc = e.kind == DRAW_DATE ? date_options(REAL(p), &options) : HEGEL_OK;
-  e.dates = options;
+  PROTECT_WITH_INDEX(out = Rf_allocVector(kind_types[e.kind], cap), &ipx);
 
   if (rc != HEGEL_OK) {
     /* Reported below. */
@@ -528,6 +544,100 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
   if (ENDED(rc)) { UNPROTECT(1); return ended(rc); }
   check(rc);
   if (n != XLENGTH(out)) REPROTECT(out = Rf_xlengthgets(out, n), ipx);
+  UNPROTECT(1);
+  return out;
+}
+
+/* As identical() does: NA and NaN each match themselves, but not each other. */
+static bool same_element(SEXP x, R_xlen_t i, R_xlen_t j) {
+  switch (TYPEOF(x)) {
+  case INTSXP:  return INTEGER(x)[i] == INTEGER(x)[j];
+  case LGLSXP:  return LOGICAL(x)[i] == LOGICAL(x)[j];
+  case STRSXP:  return STRING_ELT(x, i) == STRING_ELT(x, j); /* R keeps one copy */
+  default: {
+    double a = REAL(x)[i], b = REAL(x)[j];
+    if (isnan(a) || isnan(b)) return isnan(a) && isnan(b) && R_IsNA(a) == R_IsNA(b);
+    return a == b;
+  }
+  }
+}
+
+/*
+ * Draw a list of equally long vectors, one row at a time, so that failures shrink
+ * by whole rows. Rows that repeat a value in a unique column are dropped.
+ *
+ * columns: a list of list(kind, min, max, flags, p, strings, label). The labels
+ * tell the engine which values are of the same kind.
+ */
+SEXP C_draw_rows(SEXP tc_, SEXP columns, SEXP size, SEXP unique, SEXP row_label) {
+  hegel_test_case_t *tc = get_ptr(tc_, "test case");
+  R_xlen_t ncol = XLENGTH(columns);
+  R_xlen_t hi = R_FINITE(REAL(size)[1]) ? (R_xlen_t)REAL(size)[1] : R_XLEN_T_MAX;
+  R_xlen_t cap = hi < 8 ? hi : 8, n = 0;
+
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, ncol));
+  element_t *e = (element_t *)R_alloc((size_t)ncol + 1, sizeof *e);
+  hegel_date_options_t **options =
+      (hegel_date_options_t **)R_alloc((size_t)ncol + 1, sizeof *options);
+  memset(options, 0, ((size_t)ncol + 1) * sizeof *options);
+  uint64_t *labels = (uint64_t *)R_alloc((size_t)ncol + 1, sizeof *labels);
+  uint64_t label_row = as_label(row_label);
+  hegel_result_t rc = HEGEL_OK;
+  for (R_xlen_t j = 0; j < ncol; j++) labels[j] = as_label(VECTOR_ELT(VECTOR_ELT(columns, j), 6));
+  for (R_xlen_t j = 0; j < ncol && rc == HEGEL_OK; j++) {
+    SEXP col = VECTOR_ELT(columns, j);
+    rc = read_element(&e[j], &options[j], VECTOR_ELT(col, 0), VECTOR_ELT(col, 1),
+                      VECTOR_ELT(col, 2), VECTOR_ELT(col, 3), VECTOR_ELT(col, 4),
+                      VECTOR_ELT(col, 5));
+    SET_VECTOR_ELT(out, j, Rf_allocVector(kind_types[e[j].kind], cap));
+  }
+
+  hegel_collection_t *coll = NULL;
+  if (rc == HEGEL_OK) {
+    rc = hegel_new_collection(ctx, tc, (uint64_t)REAL(size)[0],
+                              hi == R_XLEN_T_MAX ? UINT64_MAX : (uint64_t)hi, &coll);
+  }
+  while (rc == HEGEL_OK) {
+    bool more = false;
+    rc = hegel_collection_more(ctx, tc, coll, &more);
+    if (rc != HEGEL_OK || !more) break;
+    if (n == cap) {
+      cap = cap > hi / 2 ? hi : cap * 2;
+      for (R_xlen_t j = 0; j < ncol; j++) {
+        SET_VECTOR_ELT(out, j, Rf_xlengthgets(VECTOR_ELT(out, j), cap));
+      }
+    }
+    rc = hegel_start_span(ctx, tc, label_row);
+    for (R_xlen_t j = 0; j < ncol && rc == HEGEL_OK; j++) {
+      rc = hegel_start_span(ctx, tc, labels[j]);
+      if (rc == HEGEL_OK) rc = draw_element(tc, &e[j], VECTOR_ELT(out, j), n);
+      if (rc == HEGEL_OK) rc = hegel_stop_span(ctx, tc, false);
+    }
+    if (rc == HEGEL_OK) rc = hegel_stop_span(ctx, tc, false);
+    if (rc != HEGEL_OK) break;
+
+    bool repeated = false;
+    for (R_xlen_t k = 0; k < XLENGTH(unique) && !repeated; k++) {
+      SEXP x = VECTOR_ELT(out, INTEGER(unique)[k] - 1);
+      for (R_xlen_t i = 0; i < n && !repeated; i++) repeated = same_element(x, i, n);
+    }
+    if (repeated) rc = hegel_collection_reject(ctx, tc, coll, NULL);
+    else n++;
+  }
+  /* Freeing would clear the error message, so only free on success or a stop. */
+  if (rc == HEGEL_OK || ENDED(rc)) {
+    if (coll != NULL) hegel_collection_free(ctx, coll);
+    for (R_xlen_t j = 0; j < ncol; j++) {
+      if (options[j] != NULL) hegel_date_options_free(ctx, options[j]);
+    }
+  }
+  if (ENDED(rc)) { UNPROTECT(1); return ended(rc); }
+  check(rc);
+  for (R_xlen_t j = 0; j < ncol; j++) {
+    if (XLENGTH(VECTOR_ELT(out, j)) != n) {
+      SET_VECTOR_ELT(out, j, Rf_xlengthgets(VECTOR_ELT(out, j), n));
+    }
+  }
   UNPROTECT(1);
   return out;
 }
@@ -575,7 +685,6 @@ SEXP C_collection_reject(SEXP tc, SEXP coll) {
 
 SEXP C_collection_free(SEXP coll) { coll_finalizer(coll); return R_NilValue; }
 
-/* Span labels are 64-bit hashes, which R can't hold as numbers. Kept as raw. */
 SEXP C_label(SEXP name) {
   uint64_t label = 0;
   check(hegel_label_from_name(ctx, as_hegel_string(name), &label));
@@ -587,10 +696,7 @@ SEXP C_label(SEXP name) {
 
 /* Spans tell the shrinker which draws belong together. */
 SEXP C_span_start(SEXP tc, SEXP label) {
-  uint64_t value;
-  if (TYPEOF(label) != RAWSXP || XLENGTH(label) != sizeof value) Rf_error("Invalid span label.");
-  memcpy(&value, RAW(label), sizeof value);
-  hegel_result_t rc = hegel_start_span(ctx, get_ptr(tc, "test case"), value);
+  hegel_result_t rc = hegel_start_span(ctx, get_ptr(tc, "test case"), as_label(label));
   if (ENDED(rc)) return ended(rc);
   check(rc);
   return Rf_ScalarLogical(TRUE);
@@ -718,7 +824,7 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_draw_bytes, 2),      CALLDEF(C_draw_fixed_bytes, 3),
   CALLDEF(C_next_case, 1),       CALLDEF(C_wants_output, 1),
   CALLDEF(C_case_done, 3),       CALLDEF(C_run_result, 1),
-  CALLDEF(C_draw_vector, 8),     CALLDEF(C_collection_new, 2),
+  CALLDEF(C_draw_rows, 5),       CALLDEF(C_draw_vector, 8),     CALLDEF(C_collection_new, 2),
   CALLDEF(C_collection_more, 2), CALLDEF(C_collection_free, 1),
   CALLDEF(C_span_start, 2),      CALLDEF(C_span_stop, 2),
   CALLDEF(C_is_live, 1),

@@ -67,6 +67,32 @@ test_that("data frames", {
   expect_true(all(vapply(sample_of(gs_data_frames(a = gs_booleans(), min_rows = 2)), nrow, 1L) >= 2))
 })
 
+test_that("drawing rows in C and in R gives the same data frames", {
+  fast <- gs_data_frames(
+    a = gs_vectors(gs_integers(1, 9, allow_na = TRUE), unique = TRUE),
+    b = gs_dates(weekdays = 1:3), c = gs_text(max_size = 3),
+    d = gs_vectors(gs_doubles(allow_na = TRUE), unique = TRUE),
+    e = gs_factors(c("x", "y")), f = gs_datetimes("2026-01-01", "2027-01-01")
+  )
+  expect_true(fast$fast)
+  slow <- fast
+  slow$fast <- FALSE
+  expect_identical(sample_of(fast, 100), sample_of(slow, 100))
+})
+
+test_that("unique vectors", {
+  x <- sample_of(gs_vectors(gs_text(max_size = 1, codec = "ascii"), unique = TRUE))
+  expect_false(any(vapply(x, anyDuplicated, 1L) > 0))
+  x <- sample_of(gs_vectors(gs_booleans(allow_na = TRUE), unique = TRUE))
+  expect_setequal(lengths(x), 0:3)
+  x <- sample_of(gs_vectors(gs_sampled_from(1:3), unique = TRUE))
+  expect_setequal(lengths(x), 0:3)
+  expect_error(
+    hegel_test(function(tc) tc$draw(gs_vectors(gs_booleans(), min_size = 3, unique = TRUE)), seed = 1),
+    class = "hegel_run_error"
+  )
+})
+
 test_that("data frames shrink to the rows that matter", {
   g <- gs_data_frames(id = gs_integers(0, 1000), value = gs_doubles(0, 100, allow_na = TRUE))
   shown <- function(fn) sub("\nEND$", "", failure_message(fn, print_blob = FALSE))

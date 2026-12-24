@@ -128,6 +128,8 @@ test_that("arguments are checked", {
   bad(gs_integers(allow_na = NA))
   bad(gs_doubles(1, 0))
   bad(gs_doubles(1, min_value_exclusive = 1))
+  bad(gs_doubles(0, allow_nan = TRUE))
+  bad(gs_doubles(0, 1, allow_infinity = TRUE))
   bad(gs_vectors(gs_integers(), -1))
   bad(gs_vectors(gs_integers(), 3, 1))
   bad(gs_lists(gs_integers))
