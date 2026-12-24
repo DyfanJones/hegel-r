@@ -197,6 +197,12 @@ readable_code <- function(x) {
     )
   } else if (identical(class(x), "data.frame") && length(x) == 0L) {
     if (nrow(x) == 0L) "data.frame()" else sprintf("data.frame(row.names = 1:%d)", nrow(x))
+  } else if (identical(class(x), "data.frame") && any(vapply(x, function(column) length(dim(column)) > 0L, NA))) {
+    # data.frame() would split up a column that is a matrix or a data frame.
+    sprintf(
+      "structure(%s, class = \"data.frame\", row.names = %s)",
+      list_code(as.list(x)), plain_code(attr(x, "row.names"))
+    )
   } else if (identical(class(x), "data.frame")) {
     columns <- gsub("\n", "\n  ", vapply(x, format_value, ""), fixed = TRUE)
     syntactic <- make.names(names(x)) == names(x)
