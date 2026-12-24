@@ -21,6 +21,7 @@ function needs. The [reference](../reference/index.html) lists every generator.
 | A data frame | `gs_data_frames(id = ..., value = ...)` |
 | Text in a certain format | `gs_from_regex("[A-Z]{2}[0-9]{4}")`, `gs_emails()`, `gs_urls()` |
 | A value or `NULL` | `gs_optional(gs_integers())` |
+| Any R data at all | `gs_anything()` |
 
 Generators for single values take `allow_na = TRUE` to include missing values.
 
