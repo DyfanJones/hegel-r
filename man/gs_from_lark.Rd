@@ -70,6 +70,5 @@ hegel_test(function(tc) {
 })
 }
 \seealso{
-\code{\link[=gs_from_regex]{gs_from_regex()}} for text that a pattern can describe, and \code{\link[=gs_recursive]{gs_recursive()}} for
-nested R values.
+\code{\link[=gs_from_regex]{gs_from_regex()}} for text that a pattern can describe.
 }
