@@ -114,7 +114,8 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <strong>Set up once per run, not per test case.</strong> Handlers go around the whole loop, and a failure leaves the test function the way <code><a href="https://rdrr.io/r/base/callCC.html" class="external-link">base::callCC()</a></code> does. One <code>tc</code> serves the run and is cleared between cases. R’s random seed is only reset if it was used.</li>
 <li>
 <strong>Make few calls between R and C.</strong> Each costs 5 to 20 µs with the R around it. Simple values, vectors, lists, tuples and rows are each drawn in one call. Anything with a function of the user’s is drawn a value at a time.</li>
-</ul><p>An unlimited <code><a href="reference/gs_dates.html">gs_datetimes()</a></code> takes about 170 µs a value inside the engine, against 2 µs over one year, as it searches for clock changes in every time zone.</p>
+</ul><p><code><a href="reference/gs_recursive.html">gs_recursive()</a></code> takes about 9 ms a value, or five times as long as Hegel for Python. The engine starts again when a value outgrows <code>max_leaves</code>, so about seven items are drawn for each one kept, and each needs several calls to C.</p>
+<p>An unlimited <code><a href="reference/gs_dates.html">gs_datetimes()</a></code> takes about 170 µs a value inside the engine, against 2 µs over one year, as it searches for clock changes in every time zone.</p>
 </div>
 <div class="section level2">
 <h2 id="updating-hegel">Updating Hegel<a class="anchor" aria-label="anchor" href="#updating-hegel"></a></h2>
@@ -134,7 +135,7 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <p>Hegel’s other frontends have these, and libhegel supports them:</p>
 <ol style="list-style-type: decimal"><li>Pools, weights and several workers in stateful tests</li>
 <li>
-<code>recursive()</code> and <code>deferred()</code> generators</li>
+<code>deferred()</code> generators, for two kinds of value that contain each other</li>
 <li>Times of day, durations, generated time zones, and date-times without one</li>
 <li>In <code><a href="reference/gs_from_lark.html">gs_from_lark()</a></code>, imports of your own files, and terminals with a generator</li>
 <li>

@@ -132,7 +132,7 @@ hegel_test(
     ##   * empty: 3.0% of test cases
     ##   * repeats: 68.0% of test cases
     ##   * unique: 29.0% of test cases
-    ##   - during generate phase (0.0099 seconds):
+    ##   - during generate phase (0.0138 seconds):
     ##     - Typical runtimes: < 1ms
     ##     - 100 passing, 0 failing, and 0 invalid test cases
     ## 

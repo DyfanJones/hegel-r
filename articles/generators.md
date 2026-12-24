@@ -144,34 +144,67 @@ can, because they often cause bugs. For a tibble, add
 
 ## Nested values
 
-For values that contain more of the same, such as JSON, write a function
-that calls itself. Give it a depth, so that it ends:
+Some values contain more of the same, such as JSON, or folders inside
+folders. Give
+[`gs_recursive()`](https://dyfanjones.github.io/hegel-r/reference/gs_recursive.md)
+the simplest values, and a function that puts smaller values together:
 
 ``` r
 
-json <- function(depth = 2) {
-  value <- gs_one_of(gs_integers(), gs_booleans(), gs_text(max_size = 5))
-  if (depth == 0) return(value)
-  gs_one_of(value, gs_lists(json(depth - 1), max_size = 3))
-}
-str(hegel_examples(json(), 4))
+json <- gs_recursive(
+  gs_one_of(gs_integers(), gs_booleans(), gs_text(max_size = 5)),
+  function(children) gs_lists(children)
+)
+str(hegel_examples(json, 4))
 ```
 
     ## List of 4
     ##  $ : int 0
-    ##  $ : int 2047
-    ##  $ : logi FALSE
-    ##  $ :List of 3
-    ##   ..$ :List of 3
-    ##   .. ..$ : chr "TRUE"
-    ##   .. ..$ : chr ""
-    ##   .. ..$ : int 1813
-    ##   ..$ :List of 3
-    ##   .. ..$ : int 13559108
-    ##   .. ..$ : chr "\U{045f2d}"
-    ##   .. ..$ : logi TRUE
+    ##  $ : list()
+    ##  $ :List of 21
+    ##   ..$ : int 219
+    ##   ..$ : logi TRUE
+    ##   ..$ : int -255
+    ##   ..$ : logi TRUE
+    ##   ..$ : int -8
+    ##   ..$ : logi FALSE
+    ##   ..$ : logi FALSE
+    ##   ..$ : chr "ÂÂÂÂ"
+    ##   ..$ : logi FALSE
     ##   ..$ :List of 1
-    ##   .. ..$ : int 263
+    ##   .. ..$ : chr "»"
+    ##   ..$ :List of 2
+    ##   .. ..$ : logi FALSE
+    ##   .. ..$ : logi TRUE
+    ##   ..$ :List of 3
+    ##   .. ..$ : logi FALSE
+    ##   .. ..$ : int -313
+    ##   .. ..$ : int -5502012
+    ##   ..$ :List of 7
+    ##   .. ..$ : logi FALSE
+    ##   .. ..$ : int 36288136
+    ##   .. ..$ : logi TRUE
+    ##   .. ..$ : chr "\u009a"
+    ##   .. ..$ : chr "NaN"
+    ##   .. ..$ : chr "\u0090\U{0357c1}ÇÇj"
+    ##   .. ..$ : logi FALSE
+    ##   ..$ : int 5418
+    ##   ..$ : logi TRUE
+    ##   ..$ : logi FALSE
+    ##   ..$ :List of 5
+    ##   .. ..$ : int -8064047
+    ##   .. ..$ : logi FALSE
+    ##   .. ..$ : int -418
+    ##   .. ..$ : chr ""
+    ##   .. ..$ : int -256
+    ##   ..$ : chr "COM1"
+    ##   ..$ : chr "Î\025Î"
+    ##   ..$ : logi FALSE
+    ##   ..$ : int 638466121
+    ##  $ : int -597
+
+hegel decides how deep to go, and keeps the total size under control.
+For a faster test, set a lower `max_leaves`.
 
 ## Your own kind of generator
 

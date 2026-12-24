@@ -158,6 +158,11 @@ takes 5 to 15 µs for a small value. One `expect_*()` takes over 1,000
   drawn in one call. Anything with a function of the user’s is drawn a
   value at a time.
 
+[`gs_recursive()`](https://dyfanjones.github.io/hegel-r/reference/gs_recursive.md)
+takes about 9 ms a value, or five times as long as Hegel for Python. The
+engine starts again when a value outgrows `max_leaves`, so about seven
+items are drawn for each one kept, and each needs several calls to C.
+
 An unlimited
 [`gs_datetimes()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
 takes about 170 µs a value inside the engine, against 2 µs over one
@@ -193,7 +198,8 @@ with it
 Hegel’s other frontends have these, and libhegel supports them:
 
 1.  Pools, weights and several workers in stateful tests
-2.  `recursive()` and `deferred()` generators
+2.  `deferred()` generators, for two kinds of value that contain each
+    other
 3.  Times of day, durations, generated time zones, and date-times
     without one
 4.  In

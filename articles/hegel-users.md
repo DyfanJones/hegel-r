@@ -38,9 +38,6 @@ CRAN doesn’t let packages write to the working directory.
 
 ## Not here yet
 
-`recursive()` and `deferred()` generators, `from_lark()`, and pools of
-values and several workers in stateful tests. For recursive data, see
-[Making
-inputs](https://dyfanjones.github.io/hegel-r/articles/generators.html#nested-values).
+`deferred()`, and pools of values and several workers in stateful tests.
 [DESIGN.md](https://github.com/DyfanJones/hegel-r/blob/main/DESIGN.md)
 has the full list.

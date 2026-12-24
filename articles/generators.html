@@ -240,30 +240,61 @@ it out if you can, because they often cause bugs. For a tibble, add
 <div class="section level2">
 <h2 id="nested-values">Nested values<a class="anchor" aria-label="anchor" href="#nested-values"></a>
 </h2>
-<p>For values that contain more of the same, such as JSON, write a
-function that calls itself. Give it a depth, so that it ends:</p>
+<p>Some values contain more of the same, such as JSON, or folders inside
+folders. Give <code><a href="../reference/gs_recursive.html">gs_recursive()</a></code> the simplest values, and a
+function that puts smaller values together:</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">json</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">depth</span> <span class="op">=</span> <span class="fl">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">value</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gs_combinators.html">gs_one_of</a></span><span class="op">(</span><span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span>, <span class="fu"><a href="../reference/gs_numbers.html">gs_booleans</a></span><span class="op">(</span><span class="op">)</span>, <span class="fu"><a href="../reference/gs_strings.html">gs_text</a></span><span class="op">(</span>max_size <span class="op">=</span> <span class="fl">5</span><span class="op">)</span><span class="op">)</span></span>
-<span>  <span class="kw">if</span> <span class="op">(</span><span class="va">depth</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span> <span class="kw"><a href="https://rdrr.io/r/base/function.html" class="external-link">return</a></span><span class="op">(</span><span class="va">value</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="../reference/gs_combinators.html">gs_one_of</a></span><span class="op">(</span><span class="va">value</span>, <span class="fu"><a href="../reference/gs_collections.html">gs_lists</a></span><span class="op">(</span><span class="fu">json</span><span class="op">(</span><span class="va">depth</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span>, max_size <span class="op">=</span> <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="op">}</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="fu"><a href="../reference/hegel_examples.html">hegel_examples</a></span><span class="op">(</span><span class="fu">json</span><span class="op">(</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">json</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gs_recursive.html">gs_recursive</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="../reference/gs_combinators.html">gs_one_of</a></span><span class="op">(</span><span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span>, <span class="fu"><a href="../reference/gs_numbers.html">gs_booleans</a></span><span class="op">(</span><span class="op">)</span>, <span class="fu"><a href="../reference/gs_strings.html">gs_text</a></span><span class="op">(</span>max_size <span class="op">=</span> <span class="fl">5</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  <span class="kw">function</span><span class="op">(</span><span class="va">children</span><span class="op">)</span> <span class="fu"><a href="../reference/gs_collections.html">gs_lists</a></span><span class="op">(</span><span class="va">children</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="fu"><a href="../reference/hegel_examples.html">hegel_examples</a></span><span class="op">(</span><span class="va">json</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">## List of 4</span></span>
 <span><span class="co">##  $ : int 0</span></span>
-<span><span class="co">##  $ : int 2047</span></span>
-<span><span class="co">##  $ : logi FALSE</span></span>
-<span><span class="co">##  $ :List of 3</span></span>
-<span><span class="co">##   ..$ :List of 3</span></span>
-<span><span class="co">##   .. ..$ : chr "TRUE"</span></span>
-<span><span class="co">##   .. ..$ : chr ""</span></span>
-<span><span class="co">##   .. ..$ : int 1813</span></span>
-<span><span class="co">##   ..$ :List of 3</span></span>
-<span><span class="co">##   .. ..$ : int 13559108</span></span>
-<span><span class="co">##   .. ..$ : chr "\U{045f2d}"</span></span>
-<span><span class="co">##   .. ..$ : logi TRUE</span></span>
+<span><span class="co">##  $ : list()</span></span>
+<span><span class="co">##  $ :List of 21</span></span>
+<span><span class="co">##   ..$ : int 219</span></span>
+<span><span class="co">##   ..$ : logi TRUE</span></span>
+<span><span class="co">##   ..$ : int -255</span></span>
+<span><span class="co">##   ..$ : logi TRUE</span></span>
+<span><span class="co">##   ..$ : int -8</span></span>
+<span><span class="co">##   ..$ : logi FALSE</span></span>
+<span><span class="co">##   ..$ : logi FALSE</span></span>
+<span><span class="co">##   ..$ : chr "ÂÂÂÂ"</span></span>
+<span><span class="co">##   ..$ : logi FALSE</span></span>
 <span><span class="co">##   ..$ :List of 1</span></span>
-<span><span class="co">##   .. ..$ : int 263</span></span></code></pre>
+<span><span class="co">##   .. ..$ : chr "»"</span></span>
+<span><span class="co">##   ..$ :List of 2</span></span>
+<span><span class="co">##   .. ..$ : logi FALSE</span></span>
+<span><span class="co">##   .. ..$ : logi TRUE</span></span>
+<span><span class="co">##   ..$ :List of 3</span></span>
+<span><span class="co">##   .. ..$ : logi FALSE</span></span>
+<span><span class="co">##   .. ..$ : int -313</span></span>
+<span><span class="co">##   .. ..$ : int -5502012</span></span>
+<span><span class="co">##   ..$ :List of 7</span></span>
+<span><span class="co">##   .. ..$ : logi FALSE</span></span>
+<span><span class="co">##   .. ..$ : int 36288136</span></span>
+<span><span class="co">##   .. ..$ : logi TRUE</span></span>
+<span><span class="co">##   .. ..$ : chr "\u009a"</span></span>
+<span><span class="co">##   .. ..$ : chr "NaN"</span></span>
+<span><span class="co">##   .. ..$ : chr "\u0090\U{0357c1}ÇÇj"</span></span>
+<span><span class="co">##   .. ..$ : logi FALSE</span></span>
+<span><span class="co">##   ..$ : int 5418</span></span>
+<span><span class="co">##   ..$ : logi TRUE</span></span>
+<span><span class="co">##   ..$ : logi FALSE</span></span>
+<span><span class="co">##   ..$ :List of 5</span></span>
+<span><span class="co">##   .. ..$ : int -8064047</span></span>
+<span><span class="co">##   .. ..$ : logi FALSE</span></span>
+<span><span class="co">##   .. ..$ : int -418</span></span>
+<span><span class="co">##   .. ..$ : chr ""</span></span>
+<span><span class="co">##   .. ..$ : int -256</span></span>
+<span><span class="co">##   ..$ : chr "COM1"</span></span>
+<span><span class="co">##   ..$ : chr "Î\025Î"</span></span>
+<span><span class="co">##   ..$ : logi FALSE</span></span>
+<span><span class="co">##   ..$ : int 638466121</span></span>
+<span><span class="co">##  $ : int -597</span></span></code></pre>
+<p>hegel decides how deep to go, and keeps the total size under control.
+For a faster test, set a lower <code>max_leaves</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="your-own-kind-of-generator">Your own kind of generator<a class="anchor" aria-label="anchor" href="#your-own-kind-of-generator"></a>

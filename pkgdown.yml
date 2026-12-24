@@ -11,7 +11,7 @@ articles:
   articles/settings: settings.html
   articles/stateful: stateful.html
   testthat: testthat.html
-last_built: 2026-12-24T21:55Z
+last_built: 2026-12-24T21:59Z
 urls:
   reference: https://dyfanjones.github.io/hegel-r/reference
   article: https://dyfanjones.github.io/hegel-r/articles
