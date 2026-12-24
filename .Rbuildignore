@@ -10,3 +10,7 @@
 ^src/Makevars\.win$
 ^src/.*\.(o|so|dll|a)$
 ^\.hegel$
+^_pkgdown\.yml$
+^docs$
+^pkgdown$
+^vignettes/articles$
