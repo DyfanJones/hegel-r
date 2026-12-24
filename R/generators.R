@@ -83,22 +83,26 @@ element_generator <- function(name, kind, ptype, min = 0, max = 0, allow_na = FA
   )
 }
 
-draw_elements <- function(g, tc, size) {
-  strings <- if (!is.null(g$strings)) string_handle(g$strings)
-  out <- or_stop(.Call(C_draw_vector, tc$handle, g$kind, g$min, g$max, size, g$flags, g$p, strings))
+draw_elements <- function(g, tc, size, label = NULL) {
+  strings <- if (!is.null(g$strings)) string_handles(g)
+  out <- or_stop(.Call(
+    C_draw_vector, tc$handle, g$kind, g$min, g$max, size, g$flags, g$p, strings, label
+  ))
   if (!is.null(g$attrs)) attributes(out) <- g$attrs
   out
 }
 
 #' @export
-do_draw.hegel_element <- function(generator, tc) draw_elements(generator, tc, c(1, 1))
+do_draw.hegel_element <- function(generator, tc) draw_elements(generator, tc, ONE)
+
+ONE <- c(1, 1)
 
 # Draw several columns of these together, as a list of equally long vectors.
 # `unique` gives the columns that can't have repeated values.
 draw_rows <- function(columns, tc, size, unique) {
   specs <- lapply(columns, function(g) {
     list(
-      g$kind, g$min, g$max, g$flags, g$p, if (!is.null(g$strings)) string_handle(g$strings),
+      g$kind, g$min, g$max, g$flags, g$p, if (!is.null(g$strings)) string_handles(g),
       label_of(g$name)
     )
   })
@@ -112,12 +116,11 @@ draw_rows <- function(columns, tc, size, unique) {
 
 all_elements <- function(gens) all(vapply(gens, inherits, NA, "hegel_element"))
 
+NO_FLAGS <- c(FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)
+
 # One whole number from `min` to `max`, which shrinks towards `min`.
 draw_whole <- function(tc, min, max) {
-  or_stop(.Call(
-    C_draw_vector, tc$handle, 0L, min, max, c(1, 1),
-    c(FALSE, FALSE, FALSE, FALSE, FALSE, TRUE), 0.5, NULL
-  ))
+  or_stop(.Call(C_draw_vector, tc$handle, 0L, min, max, ONE, NO_FLAGS, 0.5, NULL, NULL))
 }
 
 #' Numbers and logical values
@@ -232,8 +235,18 @@ string_handle <- function(strings) {
   strings$pointer
 }
 
-string_generator <- function(name, strings, allow_na = FALSE) {
-  element_generator(name, 3L, character(), allow_na = allow_na, strings = strings)
+# For UTF-8 and Latin-1. FALSE is for an encoding that isn't wanted.
+string_handles <- function(g) {
+  list(
+    if (is.environment(g$strings)) string_handle(g$strings),
+    if (!is.null(g$latin1)) string_handle(g$latin1)
+  )
+}
+
+string_generator <- function(name, strings, allow_na = FALSE, latin1 = NULL) {
+  out <- element_generator(name, 3L, character(), allow_na = allow_na, strings = strings)
+  out$latin1 <- latin1
+  out
 }
 
 text_strings <- function(size, codec, min_codepoint, max_codepoint, categories, exclude_categories,
@@ -258,7 +271,21 @@ text_strings <- function(size, codec, min_codepoint, max_codepoint, categories, 
 #'
 #' By default, text can contain any Unicode character, including emoji, combining
 #' marks and control characters. The exception is the NUL character, which R
-#' strings can't hold. Strings are marked as UTF-8.
+#' strings can't hold. Strings are marked as UTF-8, unless you ask for others with
+#' `encodings`.
+#'
+#' @section Encodings:
+#' R can hold text in several encodings, and marks each string with its own. Code
+#' written in C, C++ or Rust often assumes that everything is UTF-8, and gives wrong
+#' results for the rest. To check for that, use `encodings = c("UTF-8", "latin1")`.
+#'
+#' `identical()` treats `"\u00e9"` as the same string in either encoding, so your
+#' code should give the same result too:
+#'
+#' ```
+#' x <- tc$draw(gs_text(encodings = c("UTF-8", "latin1")))
+#' expect_identical(my_function(x), my_function(enc2utf8(x)))
+#' ```
 #'
 #' @param alphabet The characters to use: a string, or a vector of strings. Can't
 #'   be combined with the other arguments that choose characters.
@@ -269,6 +296,8 @@ text_strings <- function(size, codec, min_codepoint, max_codepoint, categories, 
 #' @param categories,exclude_categories Unicode categories to use or leave out,
 #'   such as `"L"` for letters or `"Nd"` for digits.
 #' @param include_characters,exclude_characters Characters to add or leave out.
+#' @param encodings Encodings to mark strings with: `"UTF-8"`, `"latin1"` or both.
+#'   Latin-1 only has 256 characters, so those strings use fewer of them.
 #' @param allow_na If `TRUE`, `NA` can be generated.
 #' @param regex A pattern in the syntax of Python's `re` module, which is close to
 #'   `perl = TRUE`.
@@ -290,8 +319,11 @@ NULL
 gs_text <- function(alphabet = NULL, min_size = 0, max_size = NULL, codec = NULL,
                     min_codepoint = NULL, max_codepoint = NULL, categories = NULL,
                     exclude_categories = NULL, include_characters = NULL,
-                    exclude_characters = NULL, allow_na = FALSE) {
+                    exclude_characters = NULL, encodings = "UTF-8", allow_na = FALSE) {
   size <- check_sizes(min_size, max_size)
+  if (!is.character(encodings) || !length(encodings) || !all(encodings %in% c("UTF-8", "latin1"))) {
+    invalid_argument("`encodings` must be \"UTF-8\", \"latin1\" or both.")
+  }
   if (!is.null(alphabet)) {
     others <- list(codec, min_codepoint, max_codepoint, categories, exclude_categories,
                    include_characters, exclude_characters)
@@ -303,9 +335,24 @@ gs_text <- function(alphabet = NULL, min_size = 0, max_size = NULL, codec = NULL
     categories <- character()
     include_characters <- alphabet
   }
-  strings <- text_strings(size, codec, min_codepoint, max_codepoint, categories,
-                          exclude_categories, include_characters, exclude_characters)
-  string_generator("text", strings, allow_na)
+  strings <- latin1 <- NULL
+  if ("UTF-8" %in% encodings) {
+    strings <- text_strings(size, codec, min_codepoint, max_codepoint, categories,
+                            exclude_categories, include_characters, exclude_characters)
+  }
+  if ("latin1" %in% encodings) {
+    # U+0080 to U+009F aren't used: Windows reads those bytes as other characters.
+    unused <- intToUtf8(128:159)
+    latin1 <- text_strings(size, if (is.null(codec) || codec == "utf-8") "latin-1" else codec,
+                           min_codepoint, max_codepoint, categories, exclude_categories,
+                           only_latin1(include_characters), c(exclude_characters, unused))
+  }
+  string_generator("text", if (is.null(strings)) FALSE else strings, allow_na, latin1)
+}
+
+only_latin1 <- function(x) {
+  code <- utf8ToInt(enc2utf8(paste(x, collapse = "")))
+  intToUtf8(code[code < 256L])
 }
 
 #' @rdname gs_strings
@@ -465,7 +512,18 @@ gs_lists <- function(elements, min_size = 0, max_size = NULL, unique = FALSE) {
 
 #' @export
 do_draw.hegel_lists <- function(generator, tc) {
-  draw_collection(tc, generator$elements, generator$size, generator$unique)
+  elements <- generator$elements
+  if (inherits(elements, "hegel_element")) {
+    # Draw a vector in C, then split it up.
+    x <- if (generator$unique) {
+      draw_rows(list(elements), tc, generator$size, 1L)[[1L]]
+    } else {
+      draw_elements(elements, tc, generator$size)
+    }
+    if (is.null(elements$attrs)) return(as.list(x))
+    return(lapply(seq_along(x), function(i) x[[i]]))
+  }
+  draw_collection(tc, elements, generator$size, generator$unique)
 }
 
 draw_collection <- function(tc, elements, size, unique) {
@@ -489,12 +547,19 @@ draw_collection <- function(tc, elements, size, unique) {
 gs_tuples <- function(...) {
   gens <- list(...)
   for (g in gens) check_generator(g, "...")
-  new_generator("hegel_tuples", elements = gens, name = "tuples")
+  new_generator(
+    "hegel_tuples", elements = gens, fast = length(gens) > 0L && all_elements(gens),
+    name = "tuples"
+  )
 }
 
 #' @export
 do_draw.hegel_tuples <- function(generator, tc) {
-  lapply(generator$elements, function(g) draw_in_span(tc, g))
+  elements <- generator$elements
+  if (!generator$fast) return(lapply(elements, function(g) draw_in_span(tc, g)))
+  out <- draw_rows(elements, tc, ONE, integer())
+  names(out) <- names(elements)
+  out
 }
 
 check_elements <- function(x, allow_empty = TRUE) {
@@ -975,17 +1040,18 @@ hegel_examples <- function(generator, n = 10, seed = NULL) {
   )
   run <- .Call(C_run_start, resolve_settings(settings), NULL)
   on.exit(.Call(C_run_free, run))
+  tc <- new_test_case()
   out <- list()
-  while (!is.null(handle <- .Call(C_next_case, run))) {
+  while (.Call(C_next_case, run, tc)) {
     status <- tryCatch(
       {
-        out[length(out) + 1L] <- list(new_test_case(handle)$draw(generator))
+        out[length(out) + 1L] <- list(draw_in_span(tc, generator))
         STATUS_VALID
       },
       hegel_stop_test = function(e) STATUS_OVERRUN,
       hegel_assume_failed = function(e) STATUS_INVALID
     )
-    .Call(C_case_done, handle, status, NULL)
+    .Call(C_case_done, tc$handle, status, NULL)
   }
   out
 }

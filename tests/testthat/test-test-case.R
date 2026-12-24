@@ -55,6 +55,20 @@ test_that("repeated and explicit names are numbered", {
   )
 })
 
+test_that("a draw that is changed before it is assigned says what it was for", {
+  expect_equal(
+    shown_in(function(tc) {
+      x <- as.character(tc$draw(gs_integers()))
+      y <- {
+        z <- tc$draw(gs_integers())
+        z + 1L
+      }
+      stop("END")
+    }),
+    c("draw_1 <- 0L  # used for x", "z <- 0L")
+  )
+})
+
 test_that("silent and nested draws aren't shown, and notes are", {
   pair <- gs_composite(function(tc) c(tc$draw(gs_integers()), tc$draw(gs_integers())))
   expect_equal(

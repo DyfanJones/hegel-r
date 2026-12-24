@@ -94,7 +94,14 @@ keep its class and call. We also record which line of the test function failed, 
 testthat would otherwise point to the call to `hegel_test()`.
 
 **Names of draws come from the source.** We look for `x <- tc$draw(...)` in the
-test's body, as Hegel does for Python. Numbering follows Hegel's rules.
+test's body, as Hegel does for Python. Numbering follows Hegel's rules. In
+`x <- f(tc$draw(g))`, `x` isn't the drawn value, so it is shown as `draw_1` with a
+note that it was used for `x`.
+
+**Text can be in Latin-1 if asked.** Code that ignores encodings is a common bug in
+packages with C or Rust. `gs_text(encodings = )` is off by default because most tests
+aren't about that. Failures show Latin-1 as `iconv(...)`, as it would otherwise paste
+back as UTF-8, and show hidden characters as escapes.
 
 **No testthat dependency.** Outcomes are signalled with testthat's condition
 classes. `test_that()` records them, and elsewhere a failure is a normal error.
@@ -104,13 +111,16 @@ uses `formals = "replace"`, because the finished test doesn't take a test case.
 
 ## Speed
 
-A test case costs about 45 µs of R, whatever it draws: error handlers, the random
-seed, and `tc`. The engine takes 5 to 15 µs for a small value. One `expect_*()` takes
-over 1,000 µs, so this rarely matters.
+A test case costs about 20 µs of R, whatever it draws, and the engine takes 5 to 15 µs
+for a small value. One `expect_*()` takes over 1,000 µs, so this rarely matters. To
+keep it low:
 
-What does matter is the number of calls between R and C, at 5 to 20 µs each with the
-R around them. So vectors and rows are each drawn in one call. Lists, tuples and
-anything with a function of the user's are drawn a value at a time.
+- **Set up once per run, not per test case.** Handlers go around the whole loop, and
+  a failure leaves the test function the way `base::callCC()` does. One `tc` serves
+  the run and is cleared between cases. R's random seed is only reset if it was used.
+- **Make few calls between R and C.** Each costs 5 to 20 µs with the R around it.
+  Simple values, vectors, lists, tuples and rows are each drawn in one call. Anything
+  with a function of the user's is drawn a value at a time.
 
 An unlimited `gs_datetimes()` takes about 170 µs a value inside the engine, against
 2 µs over one year, as it searches for clock changes in every time zone.
@@ -145,4 +155,4 @@ Hegel's other frontends have these, and libhegel supports them:
 6. The engine's pretty printer
 7. Sets and dictionaries, if a good R equivalent turns up
 
-And for R itself: matrices, list columns, attributes and other encodings.
+And for R itself: matrices, list columns, attributes, and text that isn't valid in its encoding.

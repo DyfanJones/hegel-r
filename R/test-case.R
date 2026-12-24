@@ -34,46 +34,48 @@
 #' })
 NULL
 
-# `state` is shared by every view of one test case:
-#   depth     how many draws are in progress. Only the outermost is printed.
-#   names     names used so far, `draws` the names found in the test's source.
-new_test_case <- function(handle, wants_output = FALSE, draws = NULL, explicit = NULL) {
+# One object serves a whole run, as making its functions for every test case is
+# slow. For each case, C_next_case() sets `handle` and `wants_output`, and
+# reset_test_case() clears the rest:
+#   depth                 how many draws are in progress. Only the outermost is shown.
+#   taken, counts, used   names of draws so far. See display_name().
+# `draws` are the draws found in the test's source.
+new_test_case <- function(draws = NULL, explicit = NULL) {
   state <- new.env(parent = emptyenv())
-  state$depth <- 0L
-  state$taken <- character()
-  state$counts <- integer()
-  state$used <- integer(length(draws))
-
   tc <- new.env(parent = emptyenv())
-  tc$handle <- handle
+  tc$state <- state
+  tc$handle <- NULL
+  # Explicit test cases have no engine to say so.
+  tc$wants_output <- !is.null(explicit)
 
-  draw_as <- function(generator, name_for) {
-    check_generator(generator, "generator")
-    if (state$depth > 0L) return(draw_in_span(tc, generator))
-    if (!is.null(explicit)) {
-      name <- name_for()
-      value <- explicit$take(name$name)
-      name_for <- function() name
-    } else {
-      state$depth <- 1L
-      # Reset on a normal return only: any condition that gets out ends the case,
-      # unless the test catches it, and then the engine refuses further draws.
-      on.exit(state$depth <- 0L)
-      value <- draw_in_span(tc, generator)
-    }
-    if (wants_output) add_note(paste(display_name(state, name_for()), "<-", format_value(value)))
-    value
-  }
   add_note <- function(text) {
-    if (is.null(explicit)) .Call(C_note, handle, enc2utf8(text)) else explicit$note(text)
+    if (is.null(explicit)) .Call(C_note, tc$handle, enc2utf8(text)) else explicit$note(text)
   }
 
   tc$draw <- function(generator, name = NULL) {
-    call <- sys.call()
-    draw_as(generator, function() {
-      if (is.null(name)) find_draw_name(draws, state, call)
-      else list(name = check_string(name, "name"), repeatable = TRUE)
-    })
+    if (!inherits(generator, "hegel_generator")) check_generator(generator, "generator")
+    if (state$depth > 0L) return(draw_in_span(tc, generator))
+    draw <- if (tc$wants_output) {
+      if (is.null(name)) {
+        find_draw_name(draws, state, sys.call())
+      } else {
+        list(name = check_string(name, "name"), repeatable = TRUE)
+      }
+    }
+    if (is.null(explicit)) {
+      state$depth <- 1L
+      on.exit(state$depth <- 0L)
+      value <- draw_in_span(tc, generator)
+    } else {
+      value <- explicit$take(draw$name)
+    }
+    if (!is.null(draw)) {
+      add_note(paste0(
+        display_name(state, draw), " <- ", format_value(value),
+        if (!is.null(draw$used_for)) paste0("  # used for ", draw$used_for)
+      ))
+    }
+    value
   }
   tc$draw_silent <- function(generator) {
     check_generator(generator, "generator")
@@ -89,30 +91,45 @@ new_test_case <- function(handle, wants_output = FALSE, draws = NULL, explicit =
     stop(case_signal("hegel_assume_failed"))
   }
   tc$note <- function(message) {
-    add_note(paste(as.character(message), collapse = "\n"))
+    # Nothing to do unless this case is going to be shown.
+    if (tc$wants_output) add_note(paste(as.character(message), collapse = "\n"))
     invisible()
   }
   tc$target <- function(score, label = "") {
     score <- check_number(score, "score")
     check_string(label, "label")
-    if (is.null(explicit)) .Call(C_target, handle, score, label)
+    if (is.null(explicit)) .Call(C_target, tc$handle, score, label)
     invisible()
   }
   tc$event <- function(label) {
     check_string(label, "label")
-    if (is.null(explicit)) .Call(C_event, handle, label, NULL)
+    if (is.null(explicit)) .Call(C_event, tc$handle, label, NULL)
     invisible()
   }
   tc$event_value <- function(label, value) {
     check_string(label, "label")
     value <- check_number(value, "value")
-    if (is.null(explicit)) .Call(C_event, handle, label, value)
+    if (is.null(explicit)) .Call(C_event, tc$handle, label, value)
     invisible()
   }
 
   class(tc) <- "hegel_test_case"
   lockEnvironment(tc, bindings = TRUE)
+  unlockBinding("handle", tc)
+  unlockBinding("wants_output", tc)
+  reset_test_case(tc, length(draws))
   tc
+}
+
+reset_test_case <- function(tc, n_draws) {
+  state <- tc$state
+  state$depth <- 0L
+  # Names are only used when a case is shown.
+  if (tc$wants_output) {
+    state$taken <- character()
+    state$counts <- integer()
+    state$used <- integer(n_draws)
+  }
 }
 
 #' @export
@@ -122,7 +139,11 @@ print.hegel_test_case <- function(x, ...) {
 }
 
 draw_in_span <- function(tc, generator) {
-  or_stop(.Call(C_span_start, tc$handle, label_of(generator$name)))
+  label <- labels[[generator$name]]
+  if (is.null(label)) label <- label_of(generator$name)
+  # For simple values, C does it all in one call.
+  if (inherits(generator, "hegel_element")) return(draw_elements(generator, tc, ONE, label))
+  or_stop(.Call(C_span_start, tc$handle, label))
   value <- do_draw(generator, tc)
   or_stop(.Call(C_span_stop, tc$handle, FALSE))
   value
@@ -142,7 +163,9 @@ plain_code <- function(x) {
 }
 
 readable_code <- function(x) {
-  code <- if (identical(class(x), "Date")) {
+  code <- if (identical(class(x), "character") && is.null(attributes(x))) {
+    text_code(x)
+  } else if (identical(class(x), "Date")) {
     sprintf("as.Date(%s)", plain_code(iso_date(as.POSIXlt(x))))
   } else if (identical(class(x), c("POSIXct", "POSIXt")) && is.character(attr(x, "tzone"))) {
     lt <- as.POSIXlt(x)
@@ -167,7 +190,32 @@ readable_code <- function(x) {
 
 # as.POSIXct() can differ in how it orders its attributes.
 same_value <- function(x, y) {
-  isTRUE(all.equal(x, y, tolerance = 0)) && identical(class(x), class(y))
+  isTRUE(all.equal(x, y, tolerance = 0)) && identical(class(x), class(y)) &&
+    (!is.character(x) || identical(Encoding(x), Encoding(y)))
+}
+
+# Text that deparse() doesn't write well: strings in Latin-1, which would paste back
+# as UTF-8, characters that look like nothing or like a space, and anything beyond
+# ASCII when R isn't running in UTF-8.
+text_code <- function(x) {
+  if (all(is.na(x) | !grepl("[^ -~]", enc2utf8(x), perl = TRUE))) return(NULL)
+  codes <- vapply(enc2utf8(x), quote_text, "", USE.NAMES = FALSE)
+  latin1 <- Encoding(x) == "latin1"
+  codes[latin1] <- sprintf('iconv(%s, "UTF-8", "latin1")', codes[latin1])
+  if (length(codes) == 1L) codes else sprintf("c(%s)", paste(codes, collapse = ", "))
+}
+
+quote_text <- function(s) {
+  if (is.na(s)) return("NA")
+  code <- utf8ToInt(s)
+  chars <- strsplit(s, "", fixed = TRUE)[[1L]]
+  known <- c("\\" = "\\\\", "\"" = "\\\"", "\n" = "\\n", "\t" = "\\t", "\r" = "\\r")
+  escape <- code < 32L | code == 127L |
+    (code > 127L & (!l10n_info()[["UTF-8"]] | grepl("^[\\p{Z}\\p{C}]", chars, perl = TRUE)))
+  out <- ifelse(escape, sprintf(ifelse(code > 65535L, "\\U%08x", "\\u%04x"), code), chars)
+  simple <- chars %in% names(known)
+  out[simple] <- known[chars[simple]]
+  paste0("\"", paste(out, collapse = ""), "\"")
 }
 
 iso_date <- function(lt) {
@@ -182,8 +230,9 @@ iso_date <- function(lt) {
 # once, or whose variable is assigned by several draws, gets a numbered name.
 find_draws <- function(test_fn) {
   found <- list()
-  add <- function(name, call, repeatable, branch, srcref) {
+  add <- function(name, call, repeatable, branch, srcref, used_for = NULL) {
     found[[length(found) + 1L]] <<- list(
+      used_for = used_for,
       name = name, call = call, repeatable = repeatable, in_loop = repeatable, branch = branch,
       srcref = srcref
     )
@@ -192,13 +241,20 @@ find_draws <- function(test_fn) {
     is.call(e) && is.call(e[[1L]]) && identical(e[[1L]][[1L]], quote(`$`)) &&
       identical(e[[1L]][[3L]], quote(draw))
   }
-  walk <- function(e, repeatable, branch, srcref) {
+  # `target` is the variable that the expression around `e` is assigned to.
+  walk <- function(e, repeatable, branch, srcref, target = NULL) {
     if (!is.call(e)) return()
     head <- if (is.name(e[[1L]])) as.character(e[[1L]]) else ""
     if (head %in% c("<-", "=") && length(e) == 3L && is_draw(e[[3L]])) {
       name <- if (is.name(e[[2L]])) as.character(e[[2L]])
       if (!is.null(name)) return(add(name, e[[3L]], repeatable, branch, srcref))
     }
+    # In `x <- f(tc$draw(g))`, x isn't what was drawn, so it can't have that name.
+    if (head %in% c("<-", "=") && length(e) == 3L && is.name(e[[2L]])) {
+      return(walk(e[[3L]], repeatable, branch, srcref, as.character(e[[2L]])))
+    }
+    if (is_draw(e) && !is.null(target)) add("draw", e, TRUE, branch, srcref, target)
+    if (head %in% c("{", "function")) target <- NULL
     refs <- attr(e, "srcref")
     repeatable <- repeatable || head %in% c("for", "while", "repeat", "function", "lapply", "sapply",
                                             "vapply", "replicate", "Map")
@@ -206,7 +262,8 @@ find_draws <- function(test_fn) {
     for (i in seq_along(e)) {
       # An empty argument, as in x[1, ], can't be passed on.
       if (!identical(e[[i]], quote(expr = ))) {
-        walk(e[[i]], repeatable, branch, if (head == "{" && length(refs) >= i) refs[[i]] else srcref)
+        ref <- if (head == "{" && length(refs) >= i) refs[[i]] else srcref
+        walk(e[[i]], repeatable, branch, ref, target)
       }
     }
   }

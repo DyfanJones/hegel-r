@@ -100,32 +100,36 @@ hegel_test <- function(test_fn, ..., settings = NULL, reproduce_failure = NULL,
 
 run_engine <- function(test_fn, settings, blob, print_blob) {
   run <- engine_call(.Call(C_run_start, settings, blob))
-  # Also covers interrupts and skip(): ends any test case still in flight.
-  on.exit(.Call(C_run_free, run))
   draws <- find_draws(test_fn)
+  tc <- new_test_case(draws)
+  # Also covers interrupts and skip(): ends any test case still in flight.
+  on.exit({
+    .Call(C_run_free, run)
+    tc$handle <- NULL
+  })
   conditions <- list()
-  warnings <- new.env(parent = emptyenv())
+  runner <- new_runner(test_fn)
 
-  while (!is.null(handle <- .Call(C_next_case, run))) {
-    show_output()
-    wants_output <- .Call(C_wants_output, handle)
-    tc <- new_test_case(handle, wants_output, draws)
-    result <- run_case(test_fn, tc, warnings)
-    if (result$status == STATUS_FAILED) {
-      message <- one_line(conditionMessage(result$condition))
-      failure <- c(result$origin, message, conditionMessage(result$condition))
-      failure[!nzchar(failure)] <- "error"
-      # The last failure of an origin that wants output is its minimal example.
-      if (wants_output) conditions[[result$origin]] <- result$condition
-    } else {
+  runner$with_handlers({
+    while (.Call(C_next_case, run, tc)) {
+      reset_test_case(tc, length(draws))
+      result <- runner$run(tc)
       failure <- NULL
+      if (result$status == STATUS_FAILED) {
+        message <- conditionMessage(result$condition)
+        failure <- c(result$origin, one_line(message), message)
+        failure[!nzchar(failure)] <- "error"
+        # The last failure of an origin that wants output is its minimal example.
+        if (tc$wants_output) conditions[[result$origin]] <- result$condition
+      }
+      text <- .Call(C_case_done, tc$handle, result$status, failure)
+      if (!is.null(text)) cat(text)
     }
-    .Call(C_case_done, handle, result$status, failure)
-    show_output()
-  }
+  })
   result <- .Call(C_run_result, run)
-  show_output()
-  for (w in as.list(warnings)) warning(w)
+  text <- .Call(C_take_output)
+  if (!is.null(text)) cat(text)
+  runner$raise_warnings()
 
   if (result$status == "error") stop_run_error(result)
   out <- lapply(seq_along(result$origin), function(i) {
@@ -149,70 +153,79 @@ run_engine <- function(test_fn, settings, blob, print_blob) {
   out[!vapply(out, function(f) is.null(f$condition), NA)]
 }
 
-show_output <- function() {
-  text <- .Call(C_take_output)
-  if (!is.null(text)) cat(text)
-}
-
 one_line <- function(x) {
   lines <- strsplit(x, "\n", fixed = TRUE)[[1L]]
   if (length(lines) > 1L) paste(lines[[1L]], "...") else if (length(lines)) lines else ""
 }
 
-# Run the test once. Returns its status and, if it failed, why.
-run_case <- function(test_fn, tc, warnings) {
-  origin <- NULL
-  srcref <- NULL
-  set.seed(1L)
-  # One handler for every kind of error, sorted out in end_case(): R charges for
-  # each one, and this runs for every test case.
-  result <- tryCatch(
-    withCallingHandlers(
-      {
-        test_fn(tc)
-        case_passed
-      },
-      # testthat would otherwise count every test case as an expectation.
-      expectation_success = muffle_expectation,
-      # Keep one of each warning, rather than one for every test case.
-      warning = function(w) {
-        key <- paste0("w", conditionMessage(w))
-        if (is.null(warnings[[key]])) assign(key, w, envir = warnings)
-        if (!is.null(findRestart("muffleWarning", w))) invokeRestart("muffleWarning")
-      },
-      error = function(e) {
-        # An error the test catches itself also gets here; the last one counts.
-        if (!inherits(e, c("hegel_case_signal", "hegel_invalid_argument"))) {
-          calls <- sys.calls()
-          origin <<- failure_origin(e, calls)
-          srcref <<- failure_srcref(calls)
-        }
-      }
-    ),
-    error = end_case
-  )
-  if (result$status == STATUS_FAILED) {
-    result$origin <- origin
-    # testthat reports this line. Left alone, it gives the call to hegel_test().
-    if (is.list(result$condition) && is.null(result$condition$srcref)) {
-      result$condition$srcref <- srcref
+# Runs the test function, and turns what happens into a status.
+#
+# Setting up handlers is slow, so they are set up once, around all the test cases,
+# by with_handlers(). When the test function fails, the handler for errors leaves
+# run() through `leave`, as base::callCC() does.
+new_runner <- function(test_fn) {
+  leave <- NULL
+  warnings <- list()
+
+  run <- function(tc) {
+    result <- NULL
+    delayedAssign("throw", return(result))
+    leave <<- function(value) {
+      result <<- value
+      throw
     }
+    reset_rng()
+    test_fn(tc)
+    leave <<- NULL
+    case_passed
   }
-  result
+
+  handle_error <- function(e) {
+    # Not from the test function.
+    if (is.null(leave)) return()
+    result <- if (inherits(e, "hegel_stop_test")) {
+      list(status = STATUS_OVERRUN)
+    } else if (inherits(e, "hegel_assume_failed")) {
+      list(status = STATUS_INVALID)
+    } else if (inherits(e, "hegel_invalid_argument") ||
+                 startsWith(conditionMessage(e), "libhegel error ")) {
+      # A mistake in how hegel is used, not a failure of the property. Carry on as
+      # an ordinary error.
+      return()
+    } else {
+      calls <- sys.calls()
+      # testthat reports this line. Left alone, it gives the call to hegel_test().
+      if (is.list(e) && is.null(e$srcref)) e$srcref <- failure_srcref(calls)
+      list(status = STATUS_FAILED, condition = e, origin = failure_origin(e, calls))
+    }
+    jump <- leave
+    leave <<- NULL
+    jump(result)
+  }
+
+  handle_warning <- function(w) {
+    # Keep one of each warning, rather than one for every test case.
+    key <- paste0("w", conditionMessage(w))
+    if (is.null(warnings[[key]])) warnings[[key]] <<- w
+    if (!is.null(findRestart("muffleWarning", w))) invokeRestart("muffleWarning")
+  }
+
+  list(
+    run = run,
+    with_handlers = function(expr) {
+      withCallingHandlers(
+        expr,
+        # testthat would otherwise count every test case as an expectation.
+        expectation_success = muffle_expectation,
+        warning = handle_warning,
+        error = handle_error
+      )
+    },
+    raise_warnings = function() for (w in warnings) warning(w)
+  )
 }
 
 case_passed <- list(status = STATUS_VALID)
-
-end_case <- function(e) {
-  if (inherits(e, "hegel_stop_test")) return(list(status = STATUS_OVERRUN))
-  if (inherits(e, "hegel_assume_failed")) return(list(status = STATUS_INVALID))
-  # A mistake in how hegel is used, not a failure of the property.
-  # The same goes for errors from the engine, which come from bridge.c.
-  if (inherits(e, "hegel_invalid_argument") || startsWith(conditionMessage(e), "libhegel error ")) {
-    stop(e)
-  }
-  list(status = STATUS_FAILED, condition = e)
-}
 
 # The engine shrinks each distinct bug separately and needs a stable name for
 # each. Messages often contain the inputs, so use the failing call in the test's
@@ -310,6 +323,15 @@ local_rng <- function(frame = parent.frame()) {
     }
   }
   do.call(on.exit, list(as.call(list(restore)), add = TRUE), envir = frame)
+  set.seed(1L)
+  rng$first <- globalenv()$.Random.seed
+}
+
+rng <- new.env(parent = emptyenv())
+
+# Most tests don't use random numbers, and checking is quicker than setting them.
+reset_rng <- function() {
+  if (!identical(globalenv()$.Random.seed, rng$first)) set.seed(1L)
 }
 
 # ---- Explicit test cases -----------------------------------------------------
@@ -320,10 +342,10 @@ run_explicit <- function(test_fn, cases, all_failures) {
   }
   draws <- find_draws(test_fn)
   failures <- list()
-  warnings <- new.env(parent = emptyenv())
+  runner <- new_runner(test_fn)
   for (values in cases) {
     source <- explicit_source(values)
-    result <- run_case(test_fn, new_test_case(NULL, TRUE, draws, source), warnings)
+    result <- runner$with_handlers(runner$run(new_test_case(draws, source)))
     if (result$status == STATUS_FAILED) {
       failures[[result$origin]] <- list(
         condition = result$condition, before = source$notes(), after = NULL
@@ -333,7 +355,7 @@ run_explicit <- function(test_fn, cases, all_failures) {
       source$finish()
     }
   }
-  for (w in as.list(warnings)) warning(w)
+  runner$raise_warnings()
   failures
 }
 

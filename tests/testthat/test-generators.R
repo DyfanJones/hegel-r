@@ -169,3 +169,53 @@ test_that("chained filters are one filter", {
   x <- unlist(sample_of(gen))
   expect_true(length(x) > 0 && all(even(x) & x > 0L))
 })
+
+test_that("text in Latin-1", {
+  special <- function(x) x[Encoding(x) != "unknown"]
+  x <- unlist(sample_of(gs_text(encodings = "latin1", min_size = 1)))
+  expect_equal(unique(Encoding(special(x))), "latin1")
+  codes <- unlist(lapply(enc2utf8(x), utf8ToInt))
+  expect_true(all(codes < 256 & !codes %in% 128:159) && any(codes > 159))
+  expect_true(all(nchar(x) <= 200))
+
+  both <- unlist(sample_of(gs_vectors(gs_text(encodings = c("UTF-8", "latin1")), 5, 5)))
+  expect_setequal(Encoding(special(both)), c("UTF-8", "latin1"))
+  expect_true(all(validUTF8(enc2utf8(both))))
+
+  some <- special(unlist(sample_of(gs_text("a\u00e9\u2603", encodings = "latin1"))))
+  expect_setequal(unlist(strsplit(enc2utf8(some), "")), c("a", "\u00e9"))
+  expect_error(gs_text(encodings = "utf-16"), class = "hegel_invalid_argument")
+})
+
+test_that("Latin-1 finds code that ignores encodings, and is only reported when it matters", {
+  # Reads the bytes as UTF-8, as Rust and C often do.
+  careless <- function(x) {
+    y <- rawToChar(charToRaw(x))
+    Encoding(y) <- "UTF-8"
+    y
+  }
+  text <- gs_text(encodings = c("UTF-8", "latin1"))
+  msg <- failure_message(function(tc) {
+    x <- tc$draw(text)
+    if (!identical(charToRaw(careless(x)), charToRaw(enc2utf8(x)))) stop("END")
+  }, print_blob = FALSE)
+  expect_match(msg, '^x <- iconv\\(".*", "UTF-8", "latin1"\\)\nEND$')
+  msg <- failure_message(function(tc) {
+    x <- tc$draw(text)
+    if (nchar(x) > 1) stop("END")
+  }, print_blob = FALSE)
+  expect_equal(msg, 'x <- "00"\nEND')
+})
+
+test_that("lists and tuples of simple values keep their types", {
+  dates <- sample_of(gs_lists(gs_dates(), max_size = 3))
+  expect_setequal(lengths(dates), 0:3)
+  expect_true(all(vapply(unlist(dates, recursive = FALSE), inherits, NA, "Date")))
+  x <- sample_of(gs_lists(gs_integers(1, 4), unique = TRUE))
+  expect_false(any(vapply(x, anyDuplicated, 1L) > 0))
+  rec <- sample_of(gs_tuples(a = gs_factors("x"), b = gs_text(), c = gs_datetimes()), 1)[[1]]
+  expect_named(rec, c("a", "b", "c"))
+  expect_equal(rec$a, factor("x"))
+  expect_s3_class(rec$c, "POSIXct")
+  expect_equal(sample_of(gs_tuples(), 1), list(list()))
+})

@@ -192,26 +192,26 @@ SEXP C_run_start(SEXP settings, SEXP blob) {
 
 SEXP C_run_free(SEXP run) { run_finalizer(run); return R_NilValue; }
 
-SEXP C_next_case(SEXP run) {
+/* Start the next test case. Sets `handle` and `wants_output` in the environment
+ * `tc`, and returns FALSE when there are no more. */
+SEXP C_next_case(SEXP run, SEXP tc) {
   hegel_run_t *r = get_ptr(run, "run");
-  SEXP out = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, run)); /* keeps run alive */
-  R_RegisterCFinalizerEx(out, case_finalizer, TRUE);
-  hegel_test_case_t *tc = NULL;
-  check(hegel_next_test_case(ctx, r, &tc));
-  if (tc == NULL) { UNPROTECT(1); return R_NilValue; }
-  R_SetExternalPtrAddr(out, tc);
-  UNPROTECT(1);
-  return out;
-}
-
-SEXP C_wants_output(SEXP tc) {
+  SEXP out = PROTECT(new_ptr(case_finalizer, run)); /* keeps run alive */
+  hegel_test_case_t *t = NULL;
+  check(hegel_next_test_case(ctx, r, &t));
   bool wants = false;
-  check(hegel_test_case_wants_output(ctx, get_ptr(tc, "test case"), &wants));
-  return Rf_ScalarLogical(wants);
+  if (t != NULL) {
+    R_SetExternalPtrAddr(out, t);
+    check(hegel_test_case_wants_output(ctx, t, &wants));
+  }
+  Rf_defineVar(Rf_install("handle"), t != NULL ? out : R_NilValue, tc);
+  Rf_defineVar(Rf_install("wants_output"), Rf_ScalarLogical(wants), tc);
+  UNPROTECT(1);
+  return Rf_ScalarLogical(t != NULL);
 }
 
 /* failure: NULL, or c(origin, summary, detail). origin groups failures that are
- * the same bug. */
+ * the same bug. Returns what the engine has printed, or NULL. */
 SEXP C_case_done(SEXP tc, SEXP status, SEXP failure) {
   hegel_test_case_t *t = get_ptr(tc, "test case");
   uint32_t st = (uint32_t)Rf_asInteger(status);
@@ -229,7 +229,7 @@ SEXP C_case_done(SEXP tc, SEXP status, SEXP failure) {
     check(hegel_mark_complete(ctx, t, st, &part[0], &part[1], &part[2]));
   }
   case_finalizer(tc);
-  return R_NilValue;
+  return C_take_output();
 }
 
 static void set_optional(SEXP out, size_t i, const hegel_string_t *s) {
@@ -314,9 +314,21 @@ typedef struct {
   double smallest; /* smallest nonzero magnitude */
   double p;        /* probability of TRUE */
   const hegel_string_generator_t *strings;
+  const hegel_string_generator_t *latin1; /* for strings in Latin-1, or NULL */
   const hegel_date_options_t *dates; /* allowed weekdays and months, or NULL */
   uint32_t precision;                /* for timestamps */
 } element_t;
+
+/* In place. Every character must be below U+0100, so at most two bytes. */
+static size_t latin1_from_utf8(char *s, size_t len) {
+  size_t n = 0;
+  for (size_t i = 0; i < len; i++) {
+    unsigned char c = (unsigned char)s[i];
+    if (c >= 0xC0 && i + 1 < len) c = (unsigned char)((c << 6) | ((unsigned char)s[++i] & 0x3F));
+    s[n++] = (char)c;
+  }
+  return n;
+}
 
 /* R counts dates in days from 1970-01-01, and the engine uses year, month and
  * day. The conversions are Howard Hinnant's, for the proleptic Gregorian
@@ -435,8 +447,15 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
     break;
   }
   case DRAW_CHARACTER: {
+    /* UTF-8 is the simpler choice, so failures only shrink to Latin-1 if it
+     * matters. */
+    bool latin1 = e->strings == NULL;
+    if (e->strings != NULL && e->latin1 != NULL) {
+      rc = hegel_generate_boolean(ctx, tc, 0.5, false, false, &latin1);
+      if (rc != HEGEL_OK) return rc;
+    }
     hegel_owned_string_t s;
-    rc = hegel_generate_string(ctx, tc, e->strings, &s);
+    rc = hegel_generate_string(ctx, tc, latin1 ? e->latin1 : e->strings, &s);
     if (rc != HEGEL_OK) return rc;
     /* Copy to R-managed memory first, so mkChar failing can't leak `s`. */
     size_t len = s.len;
@@ -444,7 +463,8 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
     char *buf = R_alloc(len + 1, 1);
     memcpy(buf, s.data, len);
     hegel_owned_string_free(ctx, &s);
-    SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf, (int)len, CE_UTF8));
+    if (latin1) len = latin1_from_utf8(buf, len);
+    SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf, (int)len, latin1 ? CE_LATIN1 : CE_UTF8));
     vmaxset(vmax);
     break;
   }
@@ -491,19 +511,28 @@ static hegel_result_t read_element(element_t *e, hegel_date_options_t **options,
    * masks, or a precision. */
   e->p = REAL(p)[0];
   e->precision = e->kind == DRAW_TIMESTAMP ? (uint32_t)REAL(p)[0] : 0;
-  e->strings = e->kind == DRAW_CHARACTER ? get_ptr(strings, "string generator") : NULL;
+  /* strings: list(UTF-8, Latin-1), either of which can be NULL. */
+  e->strings = e->latin1 = NULL;
+  if (e->kind == DRAW_CHARACTER) {
+    SEXP utf8 = VECTOR_ELT(strings, 0), latin1 = VECTOR_ELT(strings, 1);
+    if (!Rf_isNull(utf8)) e->strings = get_ptr(utf8, "string generator");
+    if (!Rf_isNull(latin1)) e->latin1 = get_ptr(latin1, "string generator");
+    if (e->strings == NULL && e->latin1 == NULL) Rf_error("No string generator.");
+  }
   *options = NULL;
   hegel_result_t rc = e->kind == DRAW_DATE ? date_options(REAL(p), options) : HEGEL_OK;
   e->dates = *options;
   return rc;
 }
 
+/* label: put the whole draw in a span of its own, or NULL if R has done so. */
 SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
-                   SEXP flags, SEXP p, SEXP strings) {
+                   SEXP flags, SEXP p, SEXP strings, SEXP label) {
   hegel_test_case_t *tc = get_ptr(tc_, "test case");
   element_t e;
   hegel_date_options_t *options;
   hegel_result_t rc = read_element(&e, &options, kind, min, max, flags, p, strings);
+  if (rc == HEGEL_OK && !Rf_isNull(label)) rc = hegel_start_span(ctx, tc, as_label(label));
   R_xlen_t lo = (R_xlen_t)REAL(size)[0];
   /* Inf means no upper bound. */
   R_xlen_t hi = R_FINITE(REAL(size)[1]) ? (R_xlen_t)REAL(size)[1] : R_XLEN_T_MAX;
@@ -540,6 +569,7 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
       if (rc == HEGEL_OK || ENDED(rc)) hegel_collection_free(ctx, coll);
     }
   }
+  if (rc == HEGEL_OK && !Rf_isNull(label)) rc = hegel_stop_span(ctx, tc, false);
   if (options != NULL && (rc == HEGEL_OK || ENDED(rc))) hegel_date_options_free(ctx, options);
   if (ENDED(rc)) { UNPROTECT(1); return ended(rc); }
   check(rc);
@@ -822,9 +852,9 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_regex_generator, 3), CALLDEF(C_net_generator, 2),
   CALLDEF(C_validate_dates, 3),  CALLDEF(C_validate_timestamps, 3),
   CALLDEF(C_draw_bytes, 2),      CALLDEF(C_draw_fixed_bytes, 3),
-  CALLDEF(C_next_case, 1),       CALLDEF(C_wants_output, 1),
+  CALLDEF(C_next_case, 2),
   CALLDEF(C_case_done, 3),       CALLDEF(C_run_result, 1),
-  CALLDEF(C_draw_rows, 5),       CALLDEF(C_draw_vector, 8),     CALLDEF(C_collection_new, 2),
+  CALLDEF(C_draw_rows, 5),       CALLDEF(C_draw_vector, 9),     CALLDEF(C_collection_new, 2),
   CALLDEF(C_collection_more, 2), CALLDEF(C_collection_free, 1),
   CALLDEF(C_span_start, 2),      CALLDEF(C_span_stop, 2),
   CALLDEF(C_is_live, 1),

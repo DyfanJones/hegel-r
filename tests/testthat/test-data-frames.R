@@ -122,6 +122,14 @@ test_that("values are shown as code that gives the same value", {
   round_trip(as.Date(c("0001-01-01", NA)), 'as.Date(c("0001-01-01", NA))')
   round_trip(as.Date(character()), "as.Date(character(0))")
   round_trip(as.Date(0.5))
+  round_trip("\u00a0", '"\\u00a0"')
+  round_trip(c("a", "\u00e9 \u200b", NA))
+  round_trip("a\n\t\"\\\u0001\u00a0\U0001F600'")
+  round_trip(data.frame(a = c("\u00e9", "x")))
+  latin1 <- iconv("caf\u00e9", "UTF-8", "latin1")
+  shown <- format_value(c(latin1, "x"))
+  expect_match(shown, 'iconv(', fixed = TRUE)
+  expect_equal(Encoding(eval(parse(text = shown))), c("latin1", "unknown"))
   round_trip(
     as.POSIXct("2026-07-01 12:30:05", tz = "Europe/London"),
     'as.POSIXct("2026-07-01 12:30:05", tz = "Europe/London")'

@@ -135,6 +135,37 @@ test_that("random numbers are repeatable in the test and restored outside it", {
   expect_identical(c(first, runif(1)), expected)
 })
 
+test_that("random numbers are reset for each test case that uses them", {
+  seen <- list()
+  hegel_test(function(tc) {
+    x <- tc$draw(gs_integers(0, 1))
+    if (x == 1L) seen[[length(seen) + 1L]] <<- c(runif(1), rnorm(1))
+  }, seed = 1)
+  expect_gt(length(seen), 1)
+  expect_length(unique(seen), 1)
+})
+
+test_that("errors the test handles itself aren't failures", {
+  hegel_test(function(tc) {
+    x <- tc$draw(gs_integers())
+    y <- tryCatch(stop("inner"), error = function(e) 1)
+    z <- try(stop("inner"), silent = TRUE)
+    stopifnot(y == 1, inherits(z, "try-error"))
+  }, seed = 1)
+})
+
+test_that("clean-up code in the test function runs for every case", {
+  started <- 0
+  finished <- 0
+  try(hegel_test(function(tc) {
+    started <<- started + 1
+    on.exit(finished <<- finished + 1)
+    stopifnot(tc$draw(gs_integers()) < 10)
+  }, seed = 1), silent = TRUE)
+  expect_gt(started, 1)
+  expect_equal(finished, started)
+})
+
 test_that("warnings are kept, once each", {
   w <- capture_warnings(hegel_test(function(tc) {
     tc$draw(gs_integers())

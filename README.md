@@ -96,6 +96,9 @@ These differ, because R does:
 
 `hegel_examples()` shows what a generator makes.
 
+For packages with C, C++ or Rust code, `gs_text(encodings = c("UTF-8", "latin1"))`
+checks that text is handled correctly in both.
+
 ## Data frames
 
 Give `gs_data_frames()` a generator for each column:

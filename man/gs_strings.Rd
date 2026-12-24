@@ -24,6 +24,7 @@ gs_text(
   exclude_categories = NULL,
   include_characters = NULL,
   exclude_characters = NULL,
+  encodings = "UTF-8",
   allow_na = FALSE
 )
 
@@ -67,6 +68,9 @@ such as \code{"L"} for letters or \code{"Nd"} for digits.}
 
 \item{include_characters, exclude_characters}{Characters to add or leave out.}
 
+\item{encodings}{Encodings to mark strings with: \code{"UTF-8"}, \code{"latin1"} or both.
+Latin-1 only has 256 characters, so those strings use fewer of them.}
+
 \item{allow_na}{If \code{TRUE}, \code{NA} can be generated.}
 
 \item{regex}{A pattern in the syntax of Python's \code{re} module, which is close to
@@ -92,8 +96,23 @@ vector. The others make strings in common formats.
 \details{
 By default, text can contain any Unicode character, including emoji, combining
 marks and control characters. The exception is the NUL character, which R
-strings can't hold. Strings are marked as UTF-8.
+strings can't hold. Strings are marked as UTF-8, unless you ask for others with
+\code{encodings}.
 }
+\section{Encodings}{
+
+R can hold text in several encodings, and marks each string with its own. Code
+written in C, C++ or Rust often assumes that everything is UTF-8, and gives wrong
+results for the rest. To check for that, use \code{encodings = c("UTF-8", "latin1")}.
+
+\code{identical()} treats \code{"\\u00e9"} as the same string in either encoding, so your
+code should give the same result too:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{x <- tc$draw(gs_text(encodings = c("UTF-8", "latin1")))
+expect_identical(my_function(x), my_function(enc2utf8(x)))
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 hegel_examples(gs_text(max_size = 8, codec = "ascii"), 3)
 hegel_examples(gs_from_regex("[A-Z]{2}[0-9]{3}"), 3)
