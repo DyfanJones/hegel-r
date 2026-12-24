@@ -168,7 +168,7 @@ new_runner <- function(test_fn) {
   warnings <- list()
 
   run <- function(tc) {
-    result <- NULL
+    result <- throw <- NULL
     delayedAssign("throw", return(result))
     leave <<- function(value) {
       result <<- value
