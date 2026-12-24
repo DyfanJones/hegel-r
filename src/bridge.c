@@ -796,6 +796,64 @@ SEXP C_machine_next(SEXP tc, SEXP machine, SEXP label, SEXP rejected) {
 
 SEXP C_machine_free(SEXP machine) { machine_finalizer(machine); return R_NilValue; }
 
+/*
+ * Recursive values. The engine decides where to branch, and when a value has grown
+ * too big and has to be started again.
+ */
+#define RETRY (-1)
+
+static void recursion_finalizer(SEXP x) {
+  hegel_recursion_t *r = R_ExternalPtrAddr(x);
+  if (r != NULL) { hegel_recursion_free(ctx, r); R_ClearExternalPtr(x); }
+}
+
+SEXP C_recursion_new(SEXP tc, SEXP max_depth, SEXP max_leaves) {
+  hegel_test_case_t *t = get_ptr(tc, "test case");
+  SEXP out = PROTECT(new_ptr(recursion_finalizer, tc));
+  hegel_recursion_t *r = NULL;
+  hegel_result_t rc = hegel_new_recursion(ctx, t, (uint64_t)Rf_asReal(max_depth),
+                                          (uint64_t)Rf_asReal(max_leaves), &r);
+  if (ENDED(rc)) { UNPROTECT(1); return ended(rc); }
+  check(rc);
+  R_SetExternalPtrAddr(out, r);
+  UNPROTECT(1);
+  return out;
+}
+
+/* What to draw at this depth: 1 for a branch, 0 for a leaf, or RETRY. */
+SEXP C_recursion_step(SEXP tc, SEXP recursion, SEXP depth) {
+  hegel_test_case_t *t = get_ptr(tc, "test case");
+  hegel_recursion_t *r = get_ptr(recursion, "recursive value");
+  bool branch = false;
+  hegel_result_t rc = hegel_recursion_branch(ctx, t, r, (uint64_t)Rf_asInteger(depth), &branch);
+  if (rc == HEGEL_OK && !branch) rc = hegel_recursion_leaf(ctx, t, r);
+  if (rc == HEGEL_E_RETRY) return Rf_ScalarInteger(RETRY);
+  if (ENDED(rc)) return ended(rc);
+  check(rc);
+  return Rf_ScalarInteger(branch);
+}
+
+/* The value is complete. Gives 0 to keep it, or RETRY. */
+SEXP C_recursion_finish(SEXP tc, SEXP recursion) {
+  hegel_result_t rc = hegel_recursion_finish(ctx, get_ptr(tc, "test case"),
+                                             get_ptr(recursion, "recursive value"));
+  if (rc == HEGEL_E_RETRY) return Rf_ScalarInteger(RETRY);
+  if (ENDED(rc)) return ended(rc);
+  check(rc);
+  return Rf_ScalarInteger(0);
+}
+
+/* Give up on an attempt that C_recursion_step() said to retry. */
+SEXP C_recursion_retry(SEXP tc, SEXP recursion) {
+  hegel_result_t rc = hegel_recursion_retry(ctx, get_ptr(tc, "test case"),
+                                            get_ptr(recursion, "recursive value"));
+  if (ENDED(rc)) return ended(rc);
+  check(rc);
+  return Rf_ScalarLogical(TRUE);
+}
+
+SEXP C_recursion_free(SEXP recursion) { recursion_finalizer(recursion); return R_NilValue; }
+
 SEXP C_label(SEXP name) {
   uint64_t label = 0;
   check(hegel_label_from_name(ctx, as_hegel_string(name), &label));
@@ -938,6 +996,9 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_draw_rows, 5),       CALLDEF(C_draw_vector, 9),     CALLDEF(C_collection_new, 2),
   CALLDEF(C_collection_more, 2), CALLDEF(C_collection_free, 1),
   CALLDEF(C_span_start, 2),      CALLDEF(C_span_stop, 2),
+  CALLDEF(C_recursion_new, 3),   CALLDEF(C_recursion_step, 3),
+  CALLDEF(C_recursion_finish, 2), CALLDEF(C_recursion_retry, 2),
+  CALLDEF(C_recursion_free, 1),
   CALLDEF(C_machine_new, 3),     CALLDEF(C_machine_next, 4),
   CALLDEF(C_machine_free, 1),    CALLDEF(C_is_live, 1),
   CALLDEF(C_engine_version, 0),  {NULL, NULL, 0}

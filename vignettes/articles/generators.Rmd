@@ -79,17 +79,19 @@ often cause bugs. For a tibble, add `|> gs_map(tibble::as_tibble)`.
 
 ## Nested values
 
-For values that contain more of the same, such as JSON, write a function that calls
-itself. Give it a depth, so that it ends:
+Some values contain more of the same, such as JSON, or folders inside folders. Give
+`gs_recursive()` the simplest values, and a function that puts smaller values together:
 
 ```{r}
-json <- function(depth = 2) {
-  value <- gs_one_of(gs_integers(), gs_booleans(), gs_text(max_size = 5))
-  if (depth == 0) return(value)
-  gs_one_of(value, gs_lists(json(depth - 1), max_size = 3))
-}
-str(hegel_examples(json(), 4))
+json <- gs_recursive(
+  gs_one_of(gs_integers(), gs_booleans(), gs_text(max_size = 5)),
+  function(children) gs_lists(children)
+)
+str(hegel_examples(json, 4))
 ```
+
+hegel decides how deep to go, and keeps the total size under control. For a faster test, set
+a lower `max_leaves`.
 
 ## Your own kind of generator
 
