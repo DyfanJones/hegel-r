@@ -32,8 +32,7 @@
 #' @param max_depth How deeply rules can nest. `NULL` leaves it to the engine, which allows
 #'   200.
 #' @return A generator of strings.
-#' @seealso [gs_from_regex()] for text that a pattern can describe, and [gs_recursive()] for
-#'   nested R values.
+#' @seealso [gs_from_regex()] for text that a pattern can describe.
 #' @export
 #' @examples
 #' sums <- gs_from_lark('
