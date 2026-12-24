@@ -209,8 +209,11 @@ readable_code <- function(x) {
 }
 
 # as.POSIXct() can differ in how it orders its attributes.
+#
+# On Apple silicon, R can be out by a rounding error when it reads a number with 17 digits,
+# so allow for that.
 same_value <- function(x, y) {
-  isTRUE(all.equal(x, y, tolerance = 0, check.environment = FALSE)) && identical(class(x), class(y)) &&
+  isTRUE(all.equal(x, y, tolerance = 1e-14, check.environment = FALSE)) && identical(class(x), class(y)) &&
     (!is.character(x) || identical(Encoding(x), Encoding(y)))
 }
 
