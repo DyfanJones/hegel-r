@@ -106,8 +106,9 @@ back as UTF-8, and show hidden characters as escapes.
 **No testthat dependency.** Outcomes are signalled with testthat's condition
 classes. `test_that()` records them, and elsewhere a failure is a normal error.
 
-**adorn is optional.** `as_hegel_test()` is a thin wrapper over `hegel_test()`. It
-uses `formals = "replace"`, because the finished test doesn't take a test case.
+**No decorator form.** In Python, `@hegel.test` is how the test runner finds a test. In
+R, `test_that()` does that, so `hegel_test()` inside it is enough, and there is one way
+to write a test. A decorator could be added later without breaking anything.
 
 ## Speed
 
@@ -140,7 +141,6 @@ header diff.
 - [ ] Explain the `abort`/`exit` symbols, which come from Rust's standard library
 - [ ] Mention the one valgrind report, an invalid read inside the `rustix` crate as it
       looks up the system clock. It isn't in our code and looks like a false positive
-- [ ] Get adorn on CRAN, or move `as_hegel_test()` elsewhere, and remove `Remotes`
 - [ ] Check that the name `hegel` is free, and that the Hegel team are happy with it
 
 ## Not here yet

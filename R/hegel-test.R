@@ -249,19 +249,12 @@ failure_srcref <- function(calls) {
   if (i > 0L && i < length(calls)) attr(calls[[i + 1L]], "srcref")
 }
 
-# The frame of the user's function: the last call to `test_fn`, after any calls
-# that only forward to it (from as_hegel_test() and adorn). 0 if there isn't one.
+# The frame of the user's function, which is the last call to `test_fn`. 0 if there
+# isn't one.
 last_test_frame <- function(calls) {
-  is_head <- function(x, test) is.call(x) && test(x[[1L]])
-  hits <- which(vapply(calls, is_head, NA, function(h) identical(h, quote(test_fn))))
-  if (!length(hits)) return(0L)
-  i <- max(hits)
-  forwards <- function(h) {
-    identical(h, quote(.decorated)) ||
-      (is.call(h) && identical(h[[1L]], quote(`$`)) && is.environment(h[[2L]]))
-  }
-  while (i < length(calls) && is_head(calls[[i + 1L]], forwards)) i <- i + 1L
-  i
+  is_test <- function(x) is.call(x) && identical(x[[1L]], quote(test_fn))
+  hits <- which(vapply(calls, is_test, NA))
+  if (length(hits)) max(hits) else 0L
 }
 
 # One failure is the test's own condition, with the details added to its message,
@@ -383,58 +376,5 @@ explicit_source <- function(values) {
         )
       }
     }
-  )
-}
-
-# ---- Decorator ---------------------------------------------------------------
-
-#' Turn a function into a Hegel test with a decorator
-#'
-#' The decorator form of [hegel_test()], for use with the `%@%` operator from the
-#' [adorn](https://github.com/DyfanJones/adorn) package. The result is a function
-#' that runs the test. Any arguments after the test case are kept, so you can pass
-#' them when you call it.
-#'
-#' @inheritParams hegel_test
-#' @return A decorator.
-#' @export
-#' @examplesIf requireNamespace("adorn", quietly = TRUE)
-#' library(adorn)
-#'
-#' rev_twice <- as_hegel_test(test_cases = 50) %@% function(tc) {
-#'   x <- tc$draw(gs_vectors(gs_integers()))
-#'   stopifnot(identical(rev(rev(x)), x))
-#' }
-#'
-#' rev_twice()
-as_hegel_test <- function(..., settings = NULL, reproduce_failure = NULL,
-                          explicit_test_cases = list()) {
-  if (!requireNamespace("adorn", quietly = TRUE)) {
-    stop(
-      "`as_hegel_test()` needs the adorn package. Install it with ",
-      "`pak::pak(\"DyfanJones/adorn\")`, or use `hegel_test()`.",
-      call. = FALSE
-    )
-  }
-  settings <- update_settings(settings, ...)
-  force(reproduce_failure)
-  force(explicit_test_cases)
-  adorn::decorator(
-    function(.decorated) {
-      # adorn gives us a stand-in. Names of draws come from the source of the
-      # function that was written.
-      source <- adorn::undecorate(adorn::decorator_context()$fn)
-      if (!is.function(source)) source <- .decorated
-      function(...) {
-        test <- function(tc) .decorated(tc, ...)
-        attr(test, "hegel_source") <- source
-        hegel_test(
-          test, settings = settings, reproduce_failure = reproduce_failure,
-          explicit_test_cases = explicit_test_cases
-        )
-      }
-    },
-    name = "as_hegel_test",
-    formals = "replace"
   )
 }

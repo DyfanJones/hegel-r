@@ -130,24 +130,6 @@ test_that("every group has a total", {
 `tapply()` gives `NA` for a group with no rows, so this fails on an empty data
 frame. Failures are written as R code that you can paste into the console.
 
-## Decorator syntax
-
-With [adorn](https://github.com/DyfanJones/adorn), you can write tests in the
-style of `@hegel.test`:
-
-```r
-library(adorn)
-
-matches_sort <- as_hegel_test(test_cases = 500) %@% function(tc) {
-  x <- tc$draw(gs_vectors(gs_integers()))
-  expect_equal(my_sort(x), sort(x))
-}
-
-test_that("my_sort() matches sort()", {
-  matches_sort()
-})
-```
-
 ## Repeatable runs
 
 Inputs change on every run, except on CI and CRAN, where they are fixed. Use
