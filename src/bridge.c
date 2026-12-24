@@ -875,6 +875,62 @@ SEXP C_net_generator(SEXP kind, SEXP max_length) {
   return out;
 }
 
+static void grammar_finalizer(SEXP x) {
+  hegel_grammar_t *g = R_ExternalPtrAddr(x);
+  if (g != NULL) { hegel_grammar_free(ctx, g); R_ClearExternalPtr(x); }
+}
+
+/* sizes: the most characters and the deepest nesting, or 0 for the defaults. */
+SEXP C_grammar_new(SEXP text, SEXP start, SEXP sizes, SEXP alphabet) {
+  SEXP out = PROTECT(new_ptr(grammar_finalizer, R_NilValue));
+  hegel_string_t text_ = as_hegel_string(text), start_ = {"", 0}, path;
+  if (!Rf_isNull(start)) start_ = as_hegel_string(start);
+  hegel_string_generator_t *letters = get_ptr(alphabet, "string generator");
+  hegel_grammar_builder_t *builder = NULL;
+  hegel_grammar_t *g = NULL;
+  /* From here to the last free, nothing may call an R function that can fail. */
+  hegel_result_t rc = hegel_grammar_builder_new(ctx, text_, &builder);
+  /* Imports come from the grammars that the engine has built in. */
+  for (size_t i = 0; rc == HEGEL_OK; i++) {
+    rc = hegel_grammar_builder_file(ctx, builder, i, &path);
+    if (rc == HEGEL_E_NOT_FOUND) { rc = HEGEL_OK; break; }
+    if (rc == HEGEL_OK) rc = hegel_grammar_builder_provide(ctx, builder, i, NULL);
+  }
+  if (rc == HEGEL_OK) {
+    rc = hegel_grammar_new(ctx, builder, Rf_isNull(start) ? NULL : &start_,
+                           (uint64_t)REAL(sizes)[0], (uint32_t)REAL(sizes)[1], letters, NULL, 0, &g);
+  }
+  if (builder != NULL && rc == HEGEL_OK) hegel_grammar_builder_free(ctx, builder);
+  else if (builder != NULL) {
+    /* Freeing it could clear the message, so keep that first. */
+    hegel_string_t err = hegel_context_last_error(ctx);
+    char message[1000];
+    size_t len = err.len < sizeof message - 1 ? err.len : sizeof message - 1;
+    if (err.data != NULL) memcpy(message, err.data, len); else len = 0;
+    message[len] = '\0';
+    hegel_grammar_builder_free(ctx, builder);
+    Rf_error("libhegel error %d: %s", (int)rc, message);
+  }
+  check(rc);
+  R_SetExternalPtrAddr(out, g);
+  UNPROTECT(1);
+  return out;
+}
+
+SEXP C_draw_grammar(SEXP tc, SEXP grammar) {
+  hegel_owned_string_t res = {NULL, 0};
+  hegel_result_t rc = hegel_generate_grammar(ctx, get_ptr(tc, "test case"),
+                                             get_ptr(grammar, "grammar"), 0, &res);
+  if (ENDED(rc)) return ended(rc);
+  check(rc);
+  /* Via R-managed memory, so a failed allocation can't leak `res`. */
+  size_t len = res.len;
+  char *buf = R_alloc(len + 1, 1);
+  if (len > 0) memcpy(buf, res.data, len);
+  hegel_owned_string_free(ctx, &res);
+  return Rf_ScalarString(Rf_mkCharLenCE(buf, (int)len, CE_UTF8));
+}
+
 SEXP C_draw_bytes(SEXP tc, SEXP size) {
   hegel_generate_bytes_result_t res;
   hegel_result_t rc = hegel_generate_bytes(ctx, get_ptr(tc, "test case"), (uint64_t)REAL(size)[0],
@@ -932,6 +988,7 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_collection_reject, 2), CALLDEF(C_text_generator, 7),
   CALLDEF(C_regex_generator, 3), CALLDEF(C_net_generator, 2),
   CALLDEF(C_validate_dates, 3),  CALLDEF(C_validate_timestamps, 3),
+  CALLDEF(C_grammar_new, 4),     CALLDEF(C_draw_grammar, 2),
   CALLDEF(C_draw_bytes, 2),      CALLDEF(C_draw_fixed_bytes, 3),
   CALLDEF(C_next_case, 2),
   CALLDEF(C_case_done, 3),       CALLDEF(C_run_result, 1),

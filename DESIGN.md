@@ -161,7 +161,7 @@ Hegel's other frontends have these, and libhegel supports them:
 1. Pools, weights and several workers in stateful tests
 2. `recursive()` and `deferred()` generators
 3. Times of day, durations, generated time zones, and date-times without one
-4. `from_lark()`, for text from a grammar
+4. In `gs_from_lark()`, imports of your own files, and terminals with a generator
 5. `tc$repeat()`, `tc$clone()` and `tc$set_worker()`
 6. The engine's pretty printer
 7. Sets and dictionaries, if a good R equivalent turns up

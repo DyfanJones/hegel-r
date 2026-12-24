@@ -242,7 +242,8 @@ string_handle <- function(strings) {
       args[[1L]],
       text = do.call(.Call, c(list(C_text_generator), args[-1L])),
       regex = .Call(C_regex_generator, args[[2L]], args[[3L]], string_handle(args[[4L]])),
-      net = .Call(C_net_generator, args[[2L]], args[[3L]])
+      net = .Call(C_net_generator, args[[2L]], args[[3L]]),
+      lark = .Call(C_grammar_new, args[[2L]], args[[3L]], args[[4L]], string_handle(args[[5L]]))
     ))
   }
   strings$pointer
