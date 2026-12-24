@@ -50,6 +50,16 @@ jobs:
           - { os: "macOS-latest", r: "oldrel-3" }
           - { os: "windows-latest", r: "oldrel-3" }
 
+        # GitHub often has too few Apple silicon machines, and jobs that wait too long
+        # are cancelled. Pull requests run one of them, and main runs them all.
+        exclude: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            { "config": { "os": "macOS-latest", "r": "devel" } },
+            { "config": { "os": "macOS-latest", "r": "oldrel-1" } },
+            { "config": { "os": "macOS-latest", "r": "oldrel-2" } },
+            { "config": { "os": "macOS-latest", "r": "oldrel-3" } }
+          ]' || '[]') }}
+
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
