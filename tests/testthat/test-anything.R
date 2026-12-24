@@ -59,3 +59,17 @@ test_that("lists are written with their elements in readable form", {
     "list(\n  data.frame(\n    x = 1:2\n  ),\n  1\n)"
   )
 })
+
+test_that("numbers that R would misread are written exactly", {
+  x <- c(a = 0.5, b = 1.7588528042375448e+154, NA, Inf, -5e-324)
+  # As on Apple silicon, where the second is misread.
+  code <- double_code(x, function(code) if (grepl("e+154", code, fixed = TRUE)) 0 else eval(parse(text = code)))
+  expect_match(code, "^c\\(a = 0\\.5, b = 0x1\\.[0-9a-f]+p\\+[0-9]+, ")
+  expect_identical(eval(parse(text = code)), x)
+  expect_identical(double_code(1.5, function(code) 0), "0x1.8p+0")
+  expect_null(double_code(c(1, NaN, NA)))
+
+  extreme <- sample_of(gs_doubles(allow_nan = FALSE), 1000)
+  back <- lapply(extreme, function(value) eval(parse(text = format_value(value))))
+  expect_identical(back, extreme)
+})

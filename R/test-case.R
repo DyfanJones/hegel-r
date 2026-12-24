@@ -179,6 +179,8 @@ readable_code <- function(x) {
     sprintf("structure(%s, names = %s)", format_value(unname(x)), plain_code(names(x)))
   } else if (is.atomic(x) && !is.object(x) && identical(names(attributes(x)), "dim") && length(dim(x)) == 2L) {
     sprintf("matrix(%s, nrow = %d, ncol = %d)", format_value(as.vector(x)), nrow(x), ncol(x))
+  } else if (is.double(x) && !is.object(x) && all(names(attributes(x)) %in% "names")) {
+    double_code(x)
   } else if (is.character(x) && !is.object(x) && all(names(attributes(x)) %in% "names")) {
     text_code(x)
   } else if (is.list(x) && !is.object(x) && length(x) && all(names(attributes(x)) %in% "names")) {
@@ -212,6 +214,19 @@ readable_code <- function(x) {
 same_value <- function(x, y) {
   isTRUE(all.equal(x, y, tolerance = 0, check.environment = FALSE)) && identical(class(x), class(y)) &&
     (!is.character(x) || identical(Encoding(x), Encoding(y)))
+}
+
+# 17 digits are enough to give the same number back, but on Apple silicon R misreads some
+# that are very large or very close to zero. Write those in hexadecimal, which is exact.
+# `reads_as` is only given by tests, as other machines have no such numbers.
+double_code <- function(x, reads_as = function(code) eval(parse(text = code, keep.source = FALSE))) {
+  write <- function(x, how) vapply(unname(x), deparse, "", control = c("keepNA", how))
+  codes <- write(x, "digits17")
+  wrong <- !is.na(x) & !vapply(codes, reads_as, 0) == x
+  if (!any(wrong)) return(NULL)
+  codes[wrong] <- write(x[wrong], "hexNumeric")
+  if (length(codes) == 1L && is.null(names(x))) return(codes)
+  sprintf("c(%s)", paste0(name_codes(x), codes, collapse = ", "))
 }
 
 # Text that deparse() doesn't write well: strings in Latin-1, which would paste back
