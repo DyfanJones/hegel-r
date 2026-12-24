@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+PATH="$PATH:$USERPROFILE/.cargo/bin"; export PATH
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "hegel needs cargo and rustc >= 1.86. Install them from https://rustup.rs, then run:"
+  echo "  rustup target add x86_64-pc-windows-gnu"
+  exit 1
+fi
+echo "using Rust compiler: '$(rustc --version)'"
+echo "using Cargo: '$(cargo --version)'"
+cp src/Makevars.win.in src/Makevars.win

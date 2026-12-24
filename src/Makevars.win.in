@@ -1,0 +1,26 @@
+RUST_DIR = rust
+RUST_TARGET = x86_64-pc-windows-gnu
+TARGET_DIR = $(RUST_DIR)/target
+STATLIB = $(TARGET_DIR)/$(RUST_TARGET)/release/libhegelr.a
+
+PKG_LIBS = $(STATLIB) -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll
+
+all: $(SHLIB) clean_rust
+
+.PHONY: all clean_rust
+
+$(SHLIB): $(STATLIB)
+
+$(STATLIB):
+	export PATH="$(PATH):$(subst \,/,$(USERPROFILE))/.cargo/bin" && \
+	if [ -f $(RUST_DIR)/vendor.tar.xz ]; then \
+	  export CARGO_HOME="`pwd`/$(RUST_DIR)/.cargo" && \
+	  mkdir -p "$$CARGO_HOME" && \
+	  (cd $(RUST_DIR) && xz -dc vendor.tar.xz | tar xf - && cp vendor-config.toml .cargo/config.toml) && \
+	  OFFLINE=--offline; \
+	fi && \
+	cargo build --release --locked $$OFFLINE -j 2 --target $(RUST_TARGET) \
+	  --manifest-path $(RUST_DIR)/Cargo.toml --target-dir $(TARGET_DIR)
+
+clean_rust: $(SHLIB)
+	rm -rf $(TARGET_DIR) $(RUST_DIR)/vendor $(RUST_DIR)/.cargo

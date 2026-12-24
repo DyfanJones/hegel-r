@@ -1,0 +1,30 @@
+#!/bin/sh
+# Find a Rust toolchain and write src/Makevars. Never installs anything.
+set -e
+MIN_MINOR=86
+
+PATH="$PATH:$HOME/.cargo/bin"; export PATH
+if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
+  echo "------------------------- RUST NOT FOUND --------------------------"
+  echo "hegel needs cargo and rustc >= 1.$MIN_MINOR to build from source."
+  echo "Install them from https://rustup.rs or your system's package manager"
+  echo "(Debian/Ubuntu: rustc cargo, Fedora: cargo, Homebrew: rust)."
+  echo "-------------------------------------------------------------------"
+  exit 1
+fi
+VERSION=$(rustc --version | sed 's/^rustc \([0-9]*\.[0-9]*\).*/\1/')
+MAJOR=${VERSION%%.*}
+MINOR=${VERSION#*.}
+if [ "$MAJOR" -eq 1 ] && [ "$MINOR" -lt "$MIN_MINOR" ]; then
+  echo "hegel needs rustc >= 1.$MIN_MINOR, but found $(rustc --version). Please update Rust."
+  exit 1
+fi
+# CRAN asks for the compiler versions to appear in the install log.
+echo "using Rust compiler: '$(rustc --version)'"
+echo "using Cargo: '$(cargo --version)'"
+
+case "$(uname -s)" in
+  Darwin) LIBS="" ;;
+  *)      LIBS="-lpthread -ldl -lm" ;;
+esac
+sed -e "s|@LIBS@|$LIBS|" src/Makevars.in > src/Makevars
