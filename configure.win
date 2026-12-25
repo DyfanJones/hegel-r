@@ -1,11 +1,16 @@
 #!/bin/sh
 set -e
 PATH="$PATH:$USERPROFILE/.cargo/bin"; export PATH
+
+# Ask R, not uname: the shell can be an emulated x86_64 one on ARM64 Windows.
+RUST_TARGET=$("${R_HOME}/bin${R_ARCH_BIN}/Rscript.exe" --vanilla tools/rust-target.R)
+
 if ! command -v cargo >/dev/null 2>&1; then
   echo "hegel needs cargo and rustc >= 1.86. Install them from https://rustup.rs, then run:"
-  echo "  rustup target add x86_64-pc-windows-gnu"
+  echo "  rustup target add $RUST_TARGET"
   exit 1
 fi
 echo "using Rust compiler: '$(rustc --version)'"
 echo "using Cargo: '$(cargo --version)'"
-cp src/Makevars.win.in src/Makevars.win
+echo "using Rust target: $RUST_TARGET"
+sed -e "s|@RUST_TARGET@|$RUST_TARGET|" src/Makevars.win.in > src/Makevars.win

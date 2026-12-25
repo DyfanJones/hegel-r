@@ -1,5 +1,5 @@
 RUST_DIR = rust
-RUST_TARGET = x86_64-pc-windows-gnu
+RUST_TARGET = @RUST_TARGET@
 TARGET_DIR = $(RUST_DIR)/target
 STATLIB = $(TARGET_DIR)/$(RUST_TARGET)/release/libhegelr.a
 
