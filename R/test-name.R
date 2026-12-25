@@ -118,9 +118,25 @@ find_place <- function(calls) {
     srcref <- attr(call, "srcref")
     file <- attr(srcref, "srcfile")$filename
     # Code typed at the console has a file name like "<text>", or none.
-    if (length(file) == 1L && nzchar(file) && !startsWith(file, "<")) {
+    if (
+      length(file) == 1L &&
+        nzchar(file) &&
+        !startsWith(file, "<") &&
+        !identical(dirname(file), testthat_source())
+    ) {
       return(list(file = enc2utf8(file), line = as.integer(srcref)[[1L]]))
     }
   }
   list(file = "", line = 0L)
+}
+
+# If testthat was installed with its source, its own calls have places too. This is the
+# folder they are in, which can be anywhere, or NULL.
+testthat_source <- function() {
+  if (!isNamespaceLoaded("testthat")) {
+    return(NULL)
+  }
+  srcref <- attr(asNamespace("testthat")$test_that, "srcref")
+  file <- attr(srcref, "srcfile")$filename
+  if (length(file) == 1L) dirname(file)
 }
