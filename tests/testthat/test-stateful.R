@@ -1,6 +1,11 @@
 stateful_failure <- function(...) {
-  e <- tryCatch(hegel_stateful(..., seed = 1, print_blob = FALSE), error = identity)
-  if (!inherits(e, "error")) stop("The test did not fail.")
+  e <- tryCatch(
+    hegel_stateful(..., seed = 1, print_blob = FALSE),
+    error = identity
+  )
+  if (!inherits(e, "error")) {
+    stop("The test did not fail.")
+  }
   e
 }
 counter <- function() list(n = 0L)
@@ -20,10 +25,17 @@ test_that("a failure is shrunk to the actions that matter", {
     ),
     always = function(state) stopifnot(length(state$items) == state$count)
   )
-  expect_identical(conditionMessage(e), paste(
-    "Step 1: add", "  item <- \"\"", "Step 2: empty", "Then `always` failed:",
-    "length(state$items) == state$count is not TRUE", sep = "\n"
-  ))
+  expect_identical(
+    conditionMessage(e),
+    paste(
+      "Step 1: add",
+      "  item <- \"\"",
+      "Step 2: empty",
+      "Then `always` failed:",
+      "length(state$items) == state$count is not TRUE",
+      sep = "\n"
+    )
+  )
 })
 
 test_that("an action can fail", {
@@ -45,10 +57,18 @@ test_that("an action can fail", {
       }
     )
   )
-  expect_identical(conditionMessage(e), paste(
-    "Step 1: push", "  x <- 0L", "Step 2: push", "  x <- 1L", "Step 3: pop",
-    "got == state$expected[[1]] is not TRUE", sep = "\n"
-  ))
+  expect_identical(
+    conditionMessage(e),
+    paste(
+      "Step 1: push",
+      "  x <- 0L",
+      "Step 2: push",
+      "  x <- 1L",
+      "Step 3: pop",
+      "got == state$expected[[1]] is not TRUE",
+      sep = "\n"
+    )
+  )
 })
 
 test_that("each test case starts afresh, and is limited to `steps` actions", {
@@ -61,7 +81,8 @@ test_that("each test case starts afresh, and is limited to `steps` actions", {
     },
     actions = list(add = add),
     always = function(state) most <<- max(most, state$n),
-    steps = 7, test_cases = 30
+    steps = 7,
+    test_cases = 30
   ))
   expect_identical(starts, 30)
   expect_identical(most, 7L)
@@ -111,29 +132,50 @@ test_that("`finish` runs once for every test case, and doesn't hide a failure", 
 test_that("failures outside the actions say where they were", {
   message_of <- function(...) conditionMessage(stateful_failure(...))
   expect_match(
-    message_of(function() list(n = -1), list(add = add), function(state) stopifnot(state$n >= 0)),
+    message_of(function() list(n = -1), list(add = add), function(state) {
+      stopifnot(state$n >= 0)
+    }),
     "^Before any action, `always` failed:"
   )
-  expect_match(message_of(function() stop("no start"), list(add = add)), "no start")
   expect_match(
-    message_of(counter, list(add = add), finish = function(state) stop("not closed")),
-    "Then `finish` failed:\nnot closed", fixed = TRUE
+    message_of(function() stop("no start"), list(add = add)),
+    "no start"
+  )
+  expect_match(
+    message_of(counter, list(add = add), finish = function(state) {
+      stop("not closed")
+    }),
+    "Then `finish` failed:\nnot closed",
+    fixed = TRUE
   )
 })
 
 test_that("a failure can be reproduced", {
   run <- function(...) {
-    hegel_stateful(counter, list(add = add), function(state) stopifnot(state$n < 3), ...)
+    hegel_stateful(
+      counter,
+      list(add = add),
+      function(state) stopifnot(state$n < 3),
+      ...
+    )
   }
   e <- tryCatch(run(seed = 1), error = identity)
-  expect_match(conditionMessage(e), "add this argument to hegel_stateful()", fixed = TRUE)
+  expect_match(
+    conditionMessage(e),
+    "add this argument to hegel_stateful()",
+    fixed = TRUE
+  )
   blob <- sub('.*reproduce_failure = "([^"]+)".*', "\\1", conditionMessage(e))
   expect_error(run(reproduce_failure = blob), "Step 3: add", fixed = TRUE)
 })
 
 test_that("there is a warning for actions that are always skipped", {
   actions <- list(add = add, never = function(state, tc) tc$reject())
-  expect_warning(hegel_stateful(counter, actions, seed = 1), "weren't tested: `never`", fixed = TRUE)
+  expect_warning(
+    hegel_stateful(counter, actions, seed = 1),
+    "weren't tested: `never`",
+    fixed = TRUE
+  )
   some <- list(add = add, later = function(state, tc) tc$assume(state$n > 2))
   expect_no_warning(hegel_stateful(counter, some, seed = 1))
 })
@@ -141,19 +183,24 @@ test_that("there is a warning for actions that are always skipped", {
 test_that("a run is one expectation, and failures give the line in the action", {
   file <- tempfile(fileext = ".R")
   on.exit(unlink(file))
-  writeLines(c(
-    "test_that('a', {",
-    "  hegel_stateful(function() list(n = 0), list(add = function(state) {",
-    "    state$n <- state$n + 1",
-    "    expect_lt(state$n, limit)",
-    "  }), seed = 1)",
-    "})"
-  ), file)
+  writeLines(
+    c(
+      "test_that('a', {",
+      "  hegel_stateful(function() list(n = 0), list(add = function(state) {",
+      "    state$n <- state$n + 1",
+      "    expect_lt(state$n, limit)",
+      "  }), seed = 1)",
+      "})"
+    ),
+    file
+  )
   run <- function(limit) {
     env <- new.env(parent = globalenv())
     env$hegel_stateful <- hegel_stateful
     env$limit <- limit
-    as.list(testthat::test_file(file, reporter = "silent", env = env))[[1]]$results
+    as.list(testthat::test_file(file, reporter = "silent", env = env))[[
+      1
+    ]]$results
   }
   passed <- run(Inf)
   expect_length(passed, 1)
@@ -164,7 +211,9 @@ test_that("a run is one expectation, and failures give the line in the action", 
 })
 
 test_that("mistakes give a clear error", {
-  bad <- function(...) expect_error(hegel_stateful(...), class = "hegel_invalid_argument")
+  bad <- function(...) {
+    expect_error(hegel_stateful(...), class = "hegel_invalid_argument")
+  }
   bad(1, list(add = add))
   bad(function() 1, list(add = add))
   bad(function() list(1), list(add = add))

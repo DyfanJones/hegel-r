@@ -73,8 +73,16 @@
 #'     stopifnot(state$basket$size() == state$expected)
 #'   }
 #' ))
-hegel_stateful <- function(start, actions, always = NULL, finish = NULL, ..., steps = 50,
-                           settings = NULL, reproduce_failure = NULL) {
+hegel_stateful <- function(
+  start,
+  actions,
+  always = NULL,
+  finish = NULL,
+  ...,
+  steps = 50,
+  settings = NULL,
+  reproduce_failure = NULL
+) {
   machine <- list(
     start = as_step(start, "start", needs_state = FALSE),
     actions = as_steps(actions, "actions"),
@@ -95,35 +103,58 @@ hegel_stateful <- function(start, actions, always = NULL, finish = NULL, ..., st
   ran$skipped <- integer(length(machine$names))
   run_property(
     function(tc) run_machine(machine, tc, ran),
-    update_settings(settings, ...), reproduce_failure, list(), "hegel_stateful"
+    update_settings(settings, ...),
+    reproduce_failure,
+    list(),
+    "hegel_stateful"
   )
   warn_if_never_run(machine$names, ran)
   invisible()
 }
 
 as_steps <- function(x, arg) {
-  if (!is.list(x) || !length(x) || is.null(names(x)) || !all(nzchar(names(x))) || anyDuplicated(names(x))) {
-    invalid_argument("`", arg, "` must be a list of functions, each with its own name.")
+  if (
+    !is.list(x) ||
+      !length(x) ||
+      is.null(names(x)) ||
+      !all(nzchar(names(x))) ||
+      anyDuplicated(names(x))
+  ) {
+    invalid_argument(
+      "`",
+      arg,
+      "` must be a list of functions, each with its own name."
+    )
   }
   Map(function(f, name) as_step(f, paste0(arg, "$", name)), x, names(x))
 }
 
 # One of the user's functions, and what is worked out about it once per run.
 as_step <- function(f, arg, needs_state = TRUE) {
-  if (!is.function(f)) invalid_argument("`", arg, "` must be a function.")
+  if (!is.function(f)) {
+    invalid_argument("`", arg, "` must be a function.")
+  }
   params <- names(formals(args(f)))
   if (needs_state && !length(params)) {
-    invalid_argument("`", arg, "` must take the state as its first argument, as in `function(state)`.")
+    invalid_argument(
+      "`",
+      arg,
+      "` must take the state as its first argument, as in `function(state)`."
+    )
   }
   list(
-    fn = f, arg = arg, draws = find_draws(f),
+    fn = f,
+    arg = arg,
+    draws = find_draws(f),
     takes_tc = length(params) > as.integer(needs_state) || "..." %in% params
   )
 }
 
 # In these, the user's function is called `test_fn`, which is how a failure finds the
 # line it came from. See last_test_frame().
-call_start <- function(test_fn, takes_tc, tc) if (takes_tc) test_fn(tc) else test_fn()
+call_start <- function(test_fn, takes_tc, tc) {
+  if (takes_tc) test_fn(tc) else test_fn()
+}
 call_step <- function(test_fn, takes_tc, state, tc) {
   if (takes_tc) test_fn(state, tc) else test_fn(state)
 }
@@ -134,18 +165,31 @@ run_machine <- function(machine, tc, ran) {
   finish <- machine$finish
   if (!is.null(finish)) {
     # The failure to report is the one that got us here, not one from cleaning up.
-    on.exit(if (!is.null(finish)) {
-      tryCatch(call_step(finish$fn, finish$takes_tc, state, tc), error = function(e) NULL)
-    })
+    on.exit(
+      if (!is.null(finish)) {
+        tryCatch(
+          call_step(finish$fn, finish$takes_tc, state, tc),
+          error = function(e) NULL
+        )
+      }
+    )
   }
 
-  engine <- or_stop(.Call(C_machine_new, tc$handle, machine$names, machine$steps))
+  engine <- or_stop(.Call(
+    C_machine_new,
+    tc$handle,
+    machine$names,
+    machine$steps
+  ))
   on.exit(.Call(C_machine_free, engine), add = TRUE)
   run_checks(machine$always, state, tc, "Before any action,")
   label <- label_of("stateful_round")
   step <- 0L
   rejected <- FALSE
-  while ((i <- or_stop(.Call(C_machine_next, tc$handle, engine, label, rejected))) > 0L) {
+  while (
+    (i <- or_stop(.Call(C_machine_next, tc$handle, engine, label, rejected))) >
+      0L
+  ) {
     action <- machine$actions[[i]]
     step <- step + 1L
     if (tc$wants_output) {
@@ -197,17 +241,25 @@ run_noted_check <- function(check, state, tc, when) {
 # A test whose actions never run would pass without testing anything.
 warn_if_never_run <- function(names, ran) {
   never <- names[!ran$finished & ran$skipped >= 10L]
-  if (!length(never)) return()
+  if (!length(never)) {
+    return()
+  }
   warning(
     "`tc$assume()` or a filter skipped these actions every time, so they weren't tested: ",
-    paste0("`", never, "`", collapse = ", "), ".", call. = FALSE
+    paste0("`", never, "`", collapse = ", "),
+    ".",
+    call. = FALSE
   )
 }
 
 # An environment, so that actions can change it in place.
 as_state <- function(x) {
-  if (is.environment(x)) return(x)
-  if (!is.list(x) || (length(x) && (is.null(names(x)) || !all(nzchar(names(x)))))) {
+  if (is.environment(x)) {
+    return(x)
+  }
+  if (
+    !is.list(x) || (length(x) && (is.null(names(x)) || !all(nzchar(names(x)))))
+  ) {
     invalid_argument("`start` must return a named list or an environment.")
   }
   list2env(x, parent = emptyenv())

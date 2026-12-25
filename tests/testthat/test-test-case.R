@@ -1,8 +1,12 @@
 shown <- function(f, ...) {
-  msg <- failure_message(function(tc) {
-    f(tc)
-    stop("END")
-  }, print_blob = FALSE, ...)
+  msg <- failure_message(
+    function(tc) {
+      f(tc)
+      stop("END")
+    },
+    print_blob = FALSE,
+    ...
+  )
   strsplit(sub("\nEND$", "", msg), "\n")[[1]]
 }
 # Report draws for a function whose own source has the draws.
@@ -15,6 +19,7 @@ test_that("draws are named after their variables", {
   expect_equal(
     shown_in(function(tc) {
       x <- tc$draw(gs_integers())
+      # fmt: skip
       y = tc$draw(gs_booleans())
       tc$draw(gs_none())
       tc$draw(gs_none())
@@ -38,7 +43,9 @@ test_that("identical draws keep their own names", {
 test_that("repeated and explicit names are numbered", {
   expect_equal(
     shown_in(function(tc) {
-      for (i in 1:2) x <- tc$draw(gs_none())
+      for (i in 1:2) {
+        x <- tc$draw(gs_none())
+      }
       tc$draw(gs_none(), "n")
       tc$draw(gs_none(), "n")
       stop("END")
@@ -70,7 +77,9 @@ test_that("a draw that is changed before it is assigned says what it was for", {
 })
 
 test_that("silent and nested draws aren't shown, and notes are", {
-  pair <- gs_composite(function(tc) c(tc$draw(gs_integers()), tc$draw(gs_integers())))
+  pair <- gs_composite(function(tc) {
+    c(tc$draw(gs_integers()), tc$draw(gs_integers()))
+  })
   expect_equal(
     shown(function(tc) {
       tc$draw_silent(gs_integers())
@@ -83,34 +92,50 @@ test_that("silent and nested draws aren't shown, and notes are", {
 
 test_that("assume() discards test cases", {
   seen <- integer()
-  hegel_test(function(tc) {
-    x <- tc$draw(gs_integers(0, 1000))
-    tc$assume(x %% 2L == 0L)
-    seen <<- c(seen, x)
-  }, seed = 1)
+  hegel_test(
+    function(tc) {
+      x <- tc$draw(gs_integers(0, 1000))
+      tc$assume(x %% 2L == 0L)
+      seen <<- c(seen, x)
+    },
+    seed = 1
+  )
   expect_true(length(seen) > 0 && all(seen %% 2L == 0L))
-  expect_error(hegel_test(function(tc) tc$assume(NA)), class = "hegel_invalid_argument")
+  expect_error(
+    hegel_test(function(tc) tc$assume(NA)),
+    class = "hegel_invalid_argument"
+  )
 })
 
 test_that("target() finds larger scores", {
   best <- function(use) {
     top <- 0
-    hegel_test(function(tc) {
-      x <- tc$draw(gs_integers(0, 1e6))
-      if (use) tc$target(x)
-      top <<- max(top, x)
-    }, seed = 1, test_cases = 200)
+    hegel_test(
+      function(tc) {
+        x <- tc$draw(gs_integers(0, 1e6))
+        if (use) {
+          tc$target(x)
+        }
+        top <<- max(top, x)
+      },
+      seed = 1,
+      test_cases = 200
+    )
     top
   }
   expect_gte(best(TRUE), best(FALSE))
 })
 
 test_that("events are summarised", {
-  out <- capture.output(hegel_test(function(tc) {
-    x <- tc$draw(gs_integers())
-    tc$event("seen")
-    tc$event_value("size", abs(x))
-  }, show_statistics = TRUE, seed = 1))
+  out <- capture.output(hegel_test(
+    function(tc) {
+      x <- tc$draw(gs_integers())
+      tc$event("seen")
+      tc$event_value("size", abs(x))
+    },
+    show_statistics = TRUE,
+    seed = 1
+  ))
   expect_match(out, "seen: 100.0% of test cases", all = FALSE)
   expect_match(out, "size", all = FALSE)
 })

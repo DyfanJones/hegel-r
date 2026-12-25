@@ -14,16 +14,30 @@ test_that("dates respect limits, weekdays and months", {
   expect_s3_class(x, "Date")
   expect_true(all(x >= as.Date("2026-03-01") & x <= as.Date("2026-04-15")))
   expect_true(all(as.double(x) %% 1 == 0))
-  lt <- as.POSIXlt(do.call(c, many(gs_dates(weekdays = 6:7, months = c(2, 12)))))
+  lt <- as.POSIXlt(do.call(
+    c,
+    many(gs_dates(weekdays = 6:7, months = c(2, 12)))
+  ))
   expect_setequal(lt$wday, c(6, 0))
   expect_setequal(lt$mon + 1, c(2, 12))
   expect_true(anyNA(unlist(many(gs_dates(allow_na = TRUE)))))
 })
 
 test_that("our calendar arithmetic matches R's", {
-  ends <- as.Date(c("0001-01-01", "1600-02-29", "1899-12-31", "1900-03-01", "1969-12-31",
-                    "1970-01-01", "2000-02-29", "2100-02-28", "9999-12-31"))
-  for (i in seq_along(ends)) expect_equal(sample_of(gs_dates(ends[i], ends[i]), 1)[[1]], ends[i])
+  ends <- as.Date(c(
+    "0001-01-01",
+    "1600-02-29",
+    "1899-12-31",
+    "1900-03-01",
+    "1969-12-31",
+    "1970-01-01",
+    "2000-02-29",
+    "2100-02-28",
+    "9999-12-31"
+  ))
+  for (i in seq_along(ends)) {
+    expect_equal(sample_of(gs_dates(ends[i], ends[i]), 1)[[1]], ends[i])
+  }
 })
 
 test_that("leap days turn up", {
@@ -32,7 +46,10 @@ test_that("leap days turn up", {
 })
 
 test_that("date-times", {
-  x <- do.call(c, many(gs_datetimes("2026-01-01", "2026-01-02 12:00", tz = "Europe/London")))
+  x <- do.call(
+    c,
+    many(gs_datetimes("2026-01-01", "2026-01-02 12:00", tz = "Europe/London"))
+  )
   expect_s3_class(x, "POSIXct")
   expect_equal(attr(x, "tzone"), "Europe/London")
   expect_true(all(x >= as.POSIXct("2026-01-01", tz = "Europe/London")))
@@ -59,20 +76,33 @@ test_that("data frames", {
   types <- lapply(x, function(df) lapply(df, class))
   expect_length(unique(types), 1)
   expect_equal(types[[1]]$t, c("POSIXct", "POSIXt"))
-  expect_true(all(vapply(x, function(df) identical(attr(df$t, "tzone"), "Asia/Tokyo"), NA)))
+  expect_true(all(vapply(
+    x,
+    function(df) identical(attr(df$t, "tzone"), "Asia/Tokyo"),
+    NA
+  )))
   expect_false(any(vapply(x, function(df) anyDuplicated(df$id), 1L) > 0))
   expect_identical(levels(x[[which(rows == 0)[[1]]]]$f), c("a", "b"))
   # They behave like any other data frame.
   expect_equal(nrow(do.call(rbind, x)), sum(rows))
-  expect_true(all(vapply(sample_of(gs_data_frames(a = gs_booleans(), min_rows = 2)), nrow, 1L) >= 2))
+  expect_true(all(
+    vapply(
+      sample_of(gs_data_frames(a = gs_booleans(), min_rows = 2)),
+      nrow,
+      1L
+    ) >=
+      2
+  ))
 })
 
 test_that("drawing rows in C and in R gives the same data frames", {
   fast <- gs_data_frames(
     a = gs_vectors(gs_integers(1, 9, allow_na = TRUE), unique = TRUE),
-    b = gs_dates(weekdays = 1:3), c = gs_text(max_size = 3),
+    b = gs_dates(weekdays = 1:3),
+    c = gs_text(max_size = 3),
     d = gs_vectors(gs_doubles(allow_na = TRUE), unique = TRUE),
-    e = gs_factors(c("x", "y")), f = gs_datetimes("2026-01-01", "2027-01-01")
+    e = gs_factors(c("x", "y")),
+    f = gs_datetimes("2026-01-01", "2027-01-01")
   )
   expect_true(fast$fast)
   slow <- fast
@@ -81,21 +111,34 @@ test_that("drawing rows in C and in R gives the same data frames", {
 })
 
 test_that("unique vectors", {
-  x <- sample_of(gs_vectors(gs_text(max_size = 1, codec = "ascii"), unique = TRUE))
+  x <- sample_of(gs_vectors(
+    gs_text(max_size = 1, codec = "ascii"),
+    unique = TRUE
+  ))
   expect_false(any(vapply(x, anyDuplicated, 1L) > 0))
   x <- sample_of(gs_vectors(gs_booleans(allow_na = TRUE), unique = TRUE))
   expect_setequal(lengths(x), 0:3)
   x <- sample_of(gs_vectors(gs_sampled_from(1:3), unique = TRUE))
   expect_setequal(lengths(x), 0:3)
   expect_error(
-    hegel_test(function(tc) tc$draw(gs_vectors(gs_booleans(), min_size = 3, unique = TRUE)), seed = 1),
+    hegel_test(
+      function(tc) {
+        tc$draw(gs_vectors(gs_booleans(), min_size = 3, unique = TRUE))
+      },
+      seed = 1
+    ),
     class = "hegel_run_error"
   )
 })
 
 test_that("data frames shrink to the rows that matter", {
-  g <- gs_data_frames(id = gs_integers(0, 1000), value = gs_doubles(0, 100, allow_na = TRUE))
-  shown <- function(fn) sub("\nEND$", "", failure_message(fn, print_blob = FALSE))
+  g <- gs_data_frames(
+    id = gs_integers(0, 1000),
+    value = gs_doubles(0, 100, allow_na = TRUE)
+  )
+  shown <- function(fn) {
+    sub("\nEND$", "", failure_message(fn, print_blob = FALSE))
+  }
   expect_equal(
     shown(function(tc) {
       df <- tc$draw(g)
@@ -115,7 +158,9 @@ test_that("data frames shrink to the rows that matter", {
 test_that("values are shown as code that gives the same value", {
   round_trip <- function(x, code = NULL) {
     shown <- format_value(x)
-    if (!is.null(code)) expect_equal(shown, code)
+    if (!is.null(code)) {
+      expect_equal(shown, code)
+    }
     expect_equal(eval(parse(text = shown)), x)
   }
   round_trip(as.Date("2024-02-29"), 'as.Date("2024-02-29")')
@@ -136,8 +181,15 @@ test_that("values are shown as code that gives the same value", {
   )
   round_trip(as.POSIXct(c(0, NA, 0.25), origin = "1970-01-01", tz = "UTC"))
   # The hour that happens twice when the clocks go back.
-  round_trip(as.POSIXct(1792890000 + 0:3 * 1800, origin = "1970-01-01", tz = "Europe/London"))
-  round_trip(factor("a", levels = c("a", "b")), 'factor("a", levels = c("a", "b"))')
+  round_trip(as.POSIXct(
+    1792890000 + 0:3 * 1800,
+    origin = "1970-01-01",
+    tz = "Europe/London"
+  ))
+  round_trip(
+    factor("a", levels = c("a", "b")),
+    'factor("a", levels = c("a", "b"))'
+  )
   round_trip(factor(c("a", NA), levels = "a", ordered = TRUE))
   round_trip(data.frame(a = 1:2, `b c` = c("x", NA), check.names = FALSE))
   round_trip(data.frame(a = integer(), b = as.Date(character())))
@@ -146,7 +198,9 @@ test_that("values are shown as code that gives the same value", {
 })
 
 test_that("bad arguments are reported when the generator is made", {
-  bad <- function(expr, msg) expect_error(expr, msg, class = "hegel_invalid_argument")
+  bad <- function(expr, msg) {
+    expect_error(expr, msg, class = "hegel_invalid_argument")
+  }
   bad(gs_factors(c("a", "a")), "different values")
   bad(gs_factors(character()), "different values")
   bad(gs_dates("2026-02-01", "2026-01-01"), "later than")
@@ -154,11 +208,24 @@ test_that("bad arguments are reported when the generator is made", {
   bad(gs_dates(weekdays = 0), "from 1 to 7")
   bad(gs_dates("2026-01-05", "2026-01-06", weekdays = 7), "weekday")
   bad(gs_datetimes(precision = "years"), "precision")
-  bad(gs_datetimes("2026-01-01 00:00:01", "2026-01-01 00:00:02", precision = "hours"), ".")
+  bad(
+    gs_datetimes(
+      "2026-01-01 00:00:01",
+      "2026-01-01 00:00:02",
+      precision = "hours"
+    ),
+    "."
+  )
   bad(gs_data_frames(), "different name")
   bad(gs_data_frames(gs_integers()), "different name")
   bad(gs_data_frames(x = 1), "must be a generator")
   bad(gs_data_frames(x = gs_map(gs_integers(), identity)), "empty `x` column")
-  bad(gs_data_frames(x = gs_vectors(gs_integers(), max_size = 3)), "Leave out the size")
-  bad(sample_of(gs_data_frames(x = gs_just(1:2), min_rows = 1)), "one value for each row")
+  bad(
+    gs_data_frames(x = gs_vectors(gs_integers(), max_size = 3)),
+    "Leave out the size"
+  )
+  bad(
+    sample_of(gs_data_frames(x = gs_just(1:2), min_rows = 1)),
+    "one value for each row"
+  )
 })

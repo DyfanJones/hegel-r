@@ -35,7 +35,9 @@
 gs_recursive <- function(leaf, branch, max_depth = 32, max_leaves = 100) {
   check_generator(leaf, "leaf")
   if (!is.function(branch) || !length(formals(args(branch)))) {
-    invalid_argument("`branch` must be a function of a generator, as in `function(children) gs_lists(children)`.")
+    invalid_argument(
+      "`branch` must be a function of a generator, as in `function(children) gs_lists(children)`."
+    )
   }
   if (!is_whole(max_depth) || max_depth < 0) {
     invalid_argument("`max_depth` must be a whole number that isn't negative.")
@@ -44,7 +46,11 @@ gs_recursive <- function(leaf, branch, max_depth = 32, max_leaves = 100) {
     invalid_argument("`max_leaves` must be a whole number that is at least 1.")
   }
   new_generator(
-    "hegel_recursive", leaf = leaf, branch = branch, max_depth = max_depth, max_leaves = max_leaves,
+    "hegel_recursive",
+    leaf = leaf,
+    branch = branch,
+    max_depth = max_depth,
+    max_leaves = max_leaves,
     name = "recursive"
   )
 }
@@ -52,7 +58,12 @@ gs_recursive <- function(leaf, branch, max_depth = 32, max_leaves = 100) {
 #' @export
 do_draw.hegel_recursive <- function(generator, tc) {
   scope <- new.env(parent = emptyenv())
-  scope$recursion <- or_stop(.Call(C_recursion_new, tc$handle, generator$max_depth, generator$max_leaves))
+  scope$recursion <- or_stop(.Call(
+    C_recursion_new,
+    tc$handle,
+    generator$max_depth,
+    generator$max_leaves
+  ))
   on.exit(.Call(C_recursion_free, scope$recursion))
   scope$leaf <- generator$leaf
   scope$leaf_label <- label_of(generator$leaf$name)
@@ -63,9 +74,13 @@ do_draw.hegel_recursive <- function(generator, tc) {
   repeat {
     # In a list, as the value can be NULL.
     value <- tryCatch(list(draw_in_span(tc, root)), hegel_retry = identity)
-    if (!inherits(value, "hegel_retry")) return(value[[1L]])
+    if (!inherits(value, "hegel_retry")) {
+      return(value[[1L]])
+    }
     # The engine has already cleared away an attempt that was finished.
-    if (!value$finished) or_stop(.Call(C_recursion_retry, tc$handle, scope$recursion))
+    if (!value$finished) {
+      or_stop(.Call(C_recursion_retry, tc$handle, scope$recursion))
+    }
   }
 }
 
@@ -80,17 +95,26 @@ do_draw.hegel_subtree <- function(generator, tc) {
   depth <- generator$depth
   step <- .Call(C_recursion_step, tc$handle, scope$recursion, depth)
   value <- if (identical(step, 0L)) {
-    if (inherits(scope$leaf, "hegel_element")) draw_elements(scope$leaf, tc, ONE, scope$leaf_label)
-    else draw_in_span(tc, scope$leaf)
+    if (inherits(scope$leaf, "hegel_element")) {
+      draw_elements(scope$leaf, tc, ONE, scope$leaf_label)
+    } else {
+      draw_in_span(tc, scope$leaf)
+    }
   } else if (or_stop(step) < 0L) {
     retry(finished = FALSE)
   } else {
     if (length(scope$branches) <= depth) {
-      scope$branches[[depth + 1L]] <- check_generator(scope$branch(new_subtree(scope, depth + 1L)), "branch()")
+      scope$branches[[depth + 1L]] <- check_generator(
+        scope$branch(new_subtree(scope, depth + 1L)),
+        "branch()"
+      )
     }
     draw_in_span(tc, scope$branches[[depth + 1L]])
   }
-  if (depth == 0L && or_stop(.Call(C_recursion_finish, tc$handle, scope$recursion)) < 0L) {
+  if (
+    depth == 0L &&
+      or_stop(.Call(C_recursion_finish, tc$handle, scope$recursion)) < 0L
+  ) {
     retry(finished = TRUE)
   }
   value

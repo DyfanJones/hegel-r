@@ -53,21 +53,44 @@
 #'   test_cases = 200,
 #'   explicit_test_cases = list(list(x = integer()))
 #' )
-hegel_test <- function(test_fn, ..., settings = NULL, reproduce_failure = NULL,
-                       explicit_test_cases = list()) {
-  if (!is.function(test_fn)) invalid_argument("`test_fn` must be a function.")
+hegel_test <- function(
+  test_fn,
+  ...,
+  settings = NULL,
+  reproduce_failure = NULL,
+  explicit_test_cases = list()
+) {
+  if (!is.function(test_fn)) {
+    invalid_argument("`test_fn` must be a function.")
+  }
   if (length(formals(args(test_fn))) == 0L) {
-    invalid_argument("`test_fn` must take a test case as its first argument, as in `function(tc)`.")
+    invalid_argument(
+      "`test_fn` must take a test case as its first argument, as in `function(tc)`."
+    )
   }
   run_property(
-    test_fn, update_settings(settings, ...), reproduce_failure, explicit_test_cases, "hegel_test"
+    test_fn,
+    update_settings(settings, ...),
+    reproduce_failure,
+    explicit_test_cases,
+    "hegel_test"
   )
 }
 
 # `caller` is the function that the user called.
-run_property <- function(test_fn, settings, reproduce_failure, explicit_test_cases, caller) {
-  if (!is.null(reproduce_failure) &&
-        (!is.character(reproduce_failure) || !length(reproduce_failure) || anyNA(reproduce_failure))) {
+run_property <- function(
+  test_fn,
+  settings,
+  reproduce_failure,
+  explicit_test_cases,
+  caller
+) {
+  if (
+    !is.null(reproduce_failure) &&
+      (!is.character(reproduce_failure) ||
+        !length(reproduce_failure) ||
+        anyNA(reproduce_failure))
+  ) {
     invalid_argument("`reproduce_failure` must be one or more strings.")
   }
   handle <- resolve_settings(settings)
@@ -78,11 +101,23 @@ run_property <- function(test_fn, settings, reproduce_failure, explicit_test_cas
   failures <- list()
   if (is.null(reproduce_failure)) {
     if (resolved$explicit_phase) {
-      failures <- run_explicit(test_fn, explicit_test_cases, resolved$report_multiple_failures)
+      failures <- run_explicit(
+        test_fn,
+        explicit_test_cases,
+        resolved$report_multiple_failures
+      )
     }
     if (length(failures) == 0L || resolved$report_multiple_failures) {
-      found <- run_engine(test_fn, handle, NULL, if (resolved$print_blob) caller)
-      failures[setdiff(names(found), names(failures))] <- found[setdiff(names(found), names(failures))]
+      found <- run_engine(
+        test_fn,
+        handle,
+        NULL,
+        if (resolved$print_blob) caller
+      )
+      failures[setdiff(names(found), names(failures))] <- found[setdiff(
+        names(found),
+        names(failures)
+      )]
     }
   } else {
     for (blob in reproduce_failure) {
@@ -100,8 +135,11 @@ run_property <- function(test_fn, settings, reproduce_failure, explicit_test_cas
     }
   }
   signal_expectation(
-    if (length(failures)) combine_failures(failures)
-    else new_expectation("success", "The property held.")
+    if (length(failures)) {
+      combine_failures(failures)
+    } else {
+      new_expectation("success", "The property held.")
+    }
   )
   invisible()
 }
@@ -137,10 +175,14 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
   })
   result <- .Call(C_run_result, run)
   text <- .Call(C_take_output)
-  if (!is.null(text)) cat(text)
+  if (!is.null(text)) {
+    cat(text)
+  }
   runner$raise_warnings()
 
-  if (result$status == "error") stop_run_error(result)
+  if (result$status == "error") {
+    stop_run_error(result)
+  }
   out <- lapply(seq_along(result$origin), function(i) {
     lines <- function(x) if (!is.na(x[[i]])) sub("\n+$", "", x[[i]])
     list(
@@ -151,7 +193,8 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
         if (!is.null(caller) && !is.na(result$blob[[i]])) {
           sprintf(
             "\nTo reproduce this failure, add this argument to %s():\n    reproduce_failure = \"%s\"",
-            caller, result$blob[[i]]
+            caller,
+            result$blob[[i]]
           )
         }
       )
@@ -164,7 +207,13 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
 
 one_line <- function(x) {
   lines <- strsplit(x, "\n", fixed = TRUE)[[1L]]
-  if (length(lines) > 1L) paste(lines[[1L]], "...") else if (length(lines)) lines else ""
+  if (length(lines) > 1L) {
+    paste(lines[[1L]], "...")
+  } else if (length(lines)) {
+    lines
+  } else {
+    ""
+  }
 }
 
 # Runs the test function, and turns what happens into a status.
@@ -191,21 +240,31 @@ new_runner <- function(test_fn) {
 
   handle_error <- function(e) {
     # Not from the test function.
-    if (is.null(leave)) return()
+    if (is.null(leave)) {
+      return()
+    }
     result <- if (inherits(e, "hegel_stop_test")) {
       list(status = STATUS_OVERRUN)
     } else if (inherits(e, "hegel_assume_failed")) {
       list(status = STATUS_INVALID)
-    } else if (inherits(e, "hegel_invalid_argument") ||
-                 startsWith(conditionMessage(e), "libhegel error ")) {
+    } else if (
+      inherits(e, "hegel_invalid_argument") ||
+        startsWith(conditionMessage(e), "libhegel error ")
+    ) {
       # A mistake in how hegel is used, not a failure of the property. Carry on as
       # an ordinary error.
       return()
     } else {
       calls <- sys.calls()
       # testthat reports this line. Left alone, it gives the call to hegel_test().
-      if (is.list(e) && is.null(e$srcref)) e$srcref <- failure_srcref(calls)
-      list(status = STATUS_FAILED, condition = e, origin = failure_origin(e, calls))
+      if (is.list(e) && is.null(e$srcref)) {
+        e$srcref <- failure_srcref(calls)
+      }
+      list(
+        status = STATUS_FAILED,
+        condition = e,
+        origin = failure_origin(e, calls)
+      )
     }
     jump <- leave
     leave <<- NULL
@@ -215,8 +274,12 @@ new_runner <- function(test_fn) {
   handle_warning <- function(w) {
     # Keep one of each warning, rather than one for every test case.
     key <- paste0("w", conditionMessage(w))
-    if (is.null(warnings[[key]])) warnings[[key]] <<- w
-    if (!is.null(findRestart("muffleWarning", w))) invokeRestart("muffleWarning")
+    if (is.null(warnings[[key]])) {
+      warnings[[key]] <<- w
+    }
+    if (!is.null(findRestart("muffleWarning", w))) {
+      invokeRestart("muffleWarning")
+    }
   }
 
   list(
@@ -230,7 +293,11 @@ new_runner <- function(test_fn) {
         error = handle_error
       )
     },
-    raise_warnings = function() for (w in warnings) warning(w)
+    raise_warnings = function() {
+      for (w in warnings) {
+        warning(w)
+      }
+    }
   )
 }
 
@@ -242,13 +309,22 @@ case_passed <- list(status = STATUS_VALID)
 failure_origin <- function(e, calls) {
   where <- NULL
   i <- last_test_frame(calls)
-  if (i > 0L && i < length(calls)) where <- calls[[i + 1L]]
+  if (i > 0L && i < length(calls)) {
+    where <- calls[[i + 1L]]
+  }
   # Errors from primitives go straight to a handler, so the call is on `e`.
   handlers <- c(".handleSimpleError", "h")
-  if (is.null(where) || (is.name(where[[1L]]) && as.character(where[[1L]]) %in% handlers)) {
+  if (
+    is.null(where) ||
+      (is.name(where[[1L]]) && as.character(where[[1L]]) %in% handlers)
+  ) {
     where <- conditionCall(e)
   }
-  text <- if (is.null(where)) "" else paste(deparse(where, nlines = 3L), collapse = " ")
+  text <- if (is.null(where)) {
+    ""
+  } else {
+    paste(deparse(where, nlines = 3L), collapse = " ")
+  }
   paste(class(e)[[1L]], "at", substr(enc2utf8(text), 1L, 300L))
 }
 
@@ -271,13 +347,23 @@ last_test_frame <- function(calls) {
 combine_failures <- function(failures) {
   text <- vapply(
     failures,
-    function(f) paste(c(f$before, conditionMessage(f$condition), f$after), collapse = "\n"),
+    function(f) {
+      paste(
+        c(f$before, conditionMessage(f$condition), f$after),
+        collapse = "\n"
+      )
+    },
     ""
   )
   if (length(failures) > 1L) {
-    header <- sprintf("Property-based test failed with %d distinct failures.", length(failures))
+    header <- sprintf(
+      "Property-based test failed with %d distinct failures.",
+      length(failures)
+    )
     return(new_expectation(
-      "failure", paste(c(header, text), collapse = "\n\n"), "hegel_multiple_failures"
+      "failure",
+      paste(c(header, text), collapse = "\n\n"),
+      "hegel_multiple_failures"
     ))
   }
   condition <- failures[[1L]]$condition
@@ -292,11 +378,17 @@ combine_failures <- function(failures) {
 
 # Drop our own frames from an rlang backtrace, so it starts in the test function.
 trim_trace <- function(trace) {
-  if (!is.data.frame(trace) || !all(c("call", "parent") %in% names(trace))) return(trace)
+  if (!is.data.frame(trace) || !all(c("call", "parent") %in% names(trace))) {
+    return(trace)
+  }
   start <- last_test_frame(trace$call)
-  if (start == 0L) return(trace)
+  if (start == 0L) {
+    return(trace)
+  }
   # A single frame says no more than the failure itself.
-  if (nrow(trace) - start < 2L) return(NULL)
+  if (nrow(trace) - start < 2L) {
+    return(NULL)
+  }
   kept <- trace[seq(start + 1L, nrow(trace)), ]
   kept$parent <- pmax(kept$parent - start, 0L)
   kept
@@ -307,7 +399,8 @@ stop_run_error <- function(result) {
   class <- switch(
     as.character(result$error_kind),
     "1" = "hegel_failed_health_check",
-    "2" = , "3" = "hegel_flaky",
+    "2" = ,
+    "3" = "hegel_flaky",
     "4" = "hegel_unsatisfiable"
   )
   hegel_error(result$error, c(class, "hegel_run_error"))
@@ -350,7 +443,9 @@ run_explicit <- function(test_fn, cases, all_failures) {
     result <- runner$with_handlers(runner$run(new_test_case(draws, source)))
     if (result$status == STATUS_FAILED) {
       failures[[result$origin]] <- list(
-        condition = result$condition, before = source$notes(), after = NULL
+        condition = result$condition,
+        before = source$notes(),
+        after = NULL
       )
       if (!all_failures) break
     } else {
@@ -364,13 +459,23 @@ run_explicit <- function(test_fn, cases, all_failures) {
 explicit_source <- function(values) {
   notes <- character()
   nms <- names(values)
-  if (is.null(nms)) nms <- rep("", length(values))
+  if (is.null(nms)) {
+    nms <- rep("", length(values))
+  }
   used <- rep(FALSE, length(values))
   list(
     take = function(name) {
       i <- which(!used & nms == name)
-      if (!length(i)) i <- which(!used & nms == "")
-      if (!length(i)) invalid_argument("The explicit test case has no value for the draw `", name, "`.")
+      if (!length(i)) {
+        i <- which(!used & nms == "")
+      }
+      if (!length(i)) {
+        invalid_argument(
+          "The explicit test case has no value for the draw `",
+          name,
+          "`."
+        )
+      }
       used[[i[[1L]]]] <<- TRUE
       values[[i[[1L]]]]
     },
@@ -381,7 +486,8 @@ explicit_source <- function(values) {
         left <- nms[!used][[1L]]
         invalid_argument(
           "The explicit test case has a value that was never drawn",
-          if (nzchar(left)) paste0(": `", left, "`"), "."
+          if (nzchar(left)) paste0(": `", left, "`"),
+          "."
         )
       }
     }

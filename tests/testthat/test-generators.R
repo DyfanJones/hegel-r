@@ -10,7 +10,9 @@ test_that("integers", {
 test_that("doubles keep NA, NaN and Inf apart", {
   many <- function(...) unlist(sample_of(gs_vectors(gs_doubles(...), 20, 20)))
   x <- many(allow_na = TRUE)
-  expect_true(any(is.nan(x)) && any(is.na(x) & !is.nan(x)) && any(is.infinite(x)))
+  expect_true(
+    any(is.nan(x)) && any(is.na(x) & !is.nan(x)) && any(is.infinite(x))
+  )
   expect_true(all(is.finite(many(allow_nan = FALSE, allow_infinity = FALSE))))
   expect_true(all(many(0, 1) >= 0 & many(0, 1) <= 1))
   open <- many(min_value_exclusive = 0, max_value_exclusive = 1)
@@ -21,7 +23,10 @@ test_that("doubles keep NA, NaN and Inf apart", {
 
 test_that("booleans", {
   expect_setequal(unlist(sample_of(gs_booleans())), c(TRUE, FALSE))
-  expect_setequal(unlist(sample_of(gs_booleans(allow_na = TRUE))), c(TRUE, FALSE, NA))
+  expect_setequal(
+    unlist(sample_of(gs_booleans(allow_na = TRUE))),
+    c(TRUE, FALSE, NA)
+  )
   expect_lt(mean(unlist(sample_of(gs_weighted_booleans(0.05), 500))), 0.25)
 })
 
@@ -30,7 +35,9 @@ test_that("text is valid UTF-8 of the right size", {
   expect_true(all(validUTF8(x)))
   expect_true(all(nchar(x, "chars") <= 6))
   expect_true(any(Encoding(x) == "UTF-8") && any(x == ""))
-  codes <- function(...) unlist(lapply(sample_of(gs_text(min_size = 1, ...)), utf8ToInt))
+  codes <- function(...) {
+    unlist(lapply(sample_of(gs_text(min_size = 1, ...)), utf8ToInt))
+  }
   expect_true(all(codes(codec = "ascii") < 128))
   expect_setequal(codes("abc"), utf8ToInt("abc"))
   expect_true(all(codes(min_codepoint = 97, max_codepoint = 122) %in% 97:122))
@@ -39,13 +46,25 @@ test_that("text is valid UTF-8 of the right size", {
 })
 
 test_that("patterns and common formats", {
-  expect_match(unlist(sample_of(gs_from_regex("[A-Z]{2}[0-9]{3}"))), "^[A-Z]{2}[0-9]{3}$")
+  expect_match(
+    unlist(sample_of(gs_from_regex("[A-Z]{2}[0-9]{3}"))),
+    "^[A-Z]{2}[0-9]{3}$"
+  )
   expect_match(unlist(sample_of(gs_emails(), 50)), "@")
   expect_match(unlist(sample_of(gs_urls(), 50)), "^https?://")
   expect_true(all(nchar(unlist(sample_of(gs_domains(20), 50))) <= 20))
-  expect_match(unlist(sample_of(gs_ip_addresses(4), 50)), "^([0-9]{1,3}[.]){3}[0-9]{1,3}$")
-  expect_match(unlist(sample_of(gs_ip_addresses(6), 50)), "^([0-9a-f]{4}:){7}[0-9a-f]{4}$")
-  expect_match(unlist(sample_of(gs_uuids(4), 50)), "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+  expect_match(
+    unlist(sample_of(gs_ip_addresses(4), 50)),
+    "^([0-9]{1,3}[.]){3}[0-9]{1,3}$"
+  )
+  expect_match(
+    unlist(sample_of(gs_ip_addresses(6), 50)),
+    "^([0-9a-f]{4}:){7}[0-9a-f]{4}$"
+  )
+  expect_match(
+    unlist(sample_of(gs_uuids(4), 50)),
+    "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+  )
   b <- sample_of(gs_binary(max_size = 4))
   expect_true(all(vapply(b, is.raw, NA)) && all(lengths(b) <= 4))
 })
@@ -65,31 +84,64 @@ test_that("vectors", {
   x <- sample_of(gs_vectors(gs_integers(1, 5), max_size = 5, unique = TRUE))
   expect_false(any(vapply(x, anyDuplicated, 0L) > 0))
   expect_error(gs_vectors(gs_map(gs_integers(), as.character)), "ptype")
-  chr <- sample_of(gs_vectors(gs_map(gs_integers(), as.character), ptype = character()))
+  chr <- sample_of(gs_vectors(
+    gs_map(gs_integers(), as.character),
+    ptype = character()
+  ))
   expect_true(all(vapply(chr, is.character, NA)))
   expect_error(sample_of(gs_vectors(gs_just(1:2), 1)), "length one")
 })
 
 test_that("lists, tuples and samples", {
   expect_setequal(lengths(sample_of(gs_lists(gs_none(), max_size = 3))), 0:3)
-  expect_named(sample_of(gs_tuples(a = gs_integers(), b = gs_text()), 1)[[1]], c("a", "b"))
-  expect_true(all(vapply(sample_of(gs_permutations(1:5)), function(x) identical(sort(x), 1:5), NA)))
+  expect_named(
+    sample_of(gs_tuples(a = gs_integers(), b = gs_text()), 1)[[1]],
+    c("a", "b")
+  )
+  expect_true(all(vapply(
+    sample_of(gs_permutations(1:5)),
+    function(x) identical(sort(x), 1:5),
+    NA
+  )))
   subs <- sample_of(gs_subsequences(letters[1:5]))
-  expect_true(all(vapply(subs, function(x) !is.unsorted(x) && !anyDuplicated(x), NA)))
+  expect_true(all(vapply(
+    subs,
+    function(x) !is.unsorted(x) && !anyDuplicated(x),
+    NA
+  )))
   expect_setequal(lengths(sample_of(gs_samples(1:3, max_size = 5))), 0:5)
-  expect_true(all(lengths(sample_of(gs_samples(1:3, replacement = FALSE))) <= 3))
+  expect_true(all(
+    lengths(sample_of(gs_samples(1:3, replacement = FALSE))) <= 3
+  ))
   expect_identical(sample_of(gs_permutations(integer()), 1), list(integer()))
 })
 
 test_that("combinators", {
-  expect_setequal(unlist(sample_of(gs_sampled_from(letters[1:3]))), letters[1:3])
-  expect_setequal(unlist(sample_of(gs_one_of(gs_just("a"), gs_just("b")))), c("a", "b"))
+  expect_setequal(
+    unlist(sample_of(gs_sampled_from(letters[1:3]))),
+    letters[1:3]
+  )
+  expect_setequal(
+    unlist(sample_of(gs_one_of(gs_just("a"), gs_just("b")))),
+    c("a", "b")
+  )
   expect_true(any(vapply(sample_of(gs_optional(gs_integers())), is.null, NA)))
-  expect_true(all(unlist(sample_of(gs_map(gs_integers(1, 9), function(x) x * 2L))) %% 2L == 0L))
-  expect_true(all(unlist(sample_of(gs_filter(gs_integers(), function(x) x %% 2L == 0L))) %% 2L == 0L))
-  flat <- sample_of(gs_flat_map(gs_integers(0, 3), function(n) gs_vectors(gs_booleans(), n, n)))
+  expect_true(all(
+    unlist(sample_of(gs_map(gs_integers(1, 9), function(x) x * 2L))) %% 2L == 0L
+  ))
+  expect_true(all(
+    unlist(sample_of(gs_filter(gs_integers(), function(x) x %% 2L == 0L))) %%
+      2L ==
+      0L
+  ))
+  flat <- sample_of(gs_flat_map(gs_integers(0, 3), function(n) {
+    gs_vectors(gs_booleans(), n, n)
+  }))
   expect_setequal(lengths(flat), 0:3)
-  built <- sample_of(gs_builds(paste, gs_just("a"), gs_just("b"), sep = gs_just("-")), 1)
+  built <- sample_of(
+    gs_builds(paste, gs_just("a"), gs_just("b"), sep = gs_just("-")),
+    1
+  )
   expect_identical(built, list("a-b"))
 })
 
@@ -110,14 +162,22 @@ test_that("structures shrink", {
 
 test_that("NA is only reported when it matters", {
   na_ints <- gs_vectors(gs_integers(allow_na = TRUE))
-  expect_match(failure_message(function(tc) {
-    x <- tc$draw(na_ints)
-    stopifnot(length(x) < 2)
-  }), "x <- c(0L, 0L)", fixed = TRUE)
-  expect_match(failure_message(function(tc) {
-    x <- tc$draw(na_ints)
-    stopifnot(!anyNA(x))
-  }), "x <- NA_integer_", fixed = TRUE)
+  expect_match(
+    failure_message(function(tc) {
+      x <- tc$draw(na_ints)
+      stopifnot(length(x) < 2)
+    }),
+    "x <- c(0L, 0L)",
+    fixed = TRUE
+  )
+  expect_match(
+    failure_message(function(tc) {
+      x <- tc$draw(na_ints)
+      stopifnot(!anyNA(x))
+    }),
+    "x <- NA_integer_",
+    fixed = TRUE
+  )
 })
 
 test_that("arguments are checked", {
@@ -143,23 +203,43 @@ test_that("arguments are checked", {
 })
 
 test_that("generators print", {
-  expect_output(print(gs_vectors(gs_integers())), "vectors(integers)", fixed = TRUE)
+  expect_output(
+    print(gs_vectors(gs_integers())),
+    "vectors(integers)",
+    fixed = TRUE
+  )
 })
 
 test_that("generators can be extended", {
-  registerS3method("do_draw", "dice", function(generator, tc) {
-    sum(tc$draw(gs_vectors(gs_integers(1, generator$sides), generator$n, generator$n)))
-  }, envir = asNamespace("hegel"))
+  registerS3method(
+    "do_draw",
+    "dice",
+    function(generator, tc) {
+      sum(tc$draw(gs_vectors(
+        gs_integers(1, generator$sides),
+        generator$n,
+        generator$n
+      )))
+    },
+    envir = asNamespace("hegel")
+  )
   dice <- new_generator("dice", n = 2, sides = 6, ptype = integer())
   expect_setequal(unlist(sample_of(dice)), 2:12)
   expect_true(0L %in% lengths(sample_of(gs_vectors(dice))))
   # Only the finished value is shown.
-  msg <- failure_message(function(tc) {
-    roll <- tc$draw(dice)
-    stop("END")
-  }, print_blob = FALSE)
+  msg <- failure_message(
+    function(tc) {
+      roll <- tc$draw(dice)
+      stop("END")
+    },
+    print_blob = FALSE
+  )
   expect_equal(msg, "roll <- 2L\nEND")
-  expect_error(sample_of(new_generator("nothing")), "no `do_draw()` method", fixed = TRUE)
+  expect_error(
+    sample_of(new_generator("nothing")),
+    "no `do_draw()` method",
+    fixed = TRUE
+  )
 })
 
 test_that("chained filters are one filter", {
@@ -178,11 +258,18 @@ test_that("text in Latin-1", {
   expect_true(all(codes < 256 & !codes %in% 128:159) && any(codes > 159))
   expect_true(all(nchar(x) <= 200))
 
-  both <- unlist(sample_of(gs_vectors(gs_text(encodings = c("UTF-8", "latin1")), 5, 5)))
+  both <- unlist(sample_of(gs_vectors(
+    gs_text(encodings = c("UTF-8", "latin1")),
+    5,
+    5
+  )))
   expect_setequal(Encoding(special(both)), c("UTF-8", "latin1"))
   expect_true(all(validUTF8(enc2utf8(both))))
 
-  some <- special(unlist(sample_of(gs_text("a\u00e9\u2603", encodings = "latin1"))))
+  some <- special(unlist(sample_of(gs_text(
+    "a\u00e9\u2603",
+    encodings = "latin1"
+  ))))
   expect_setequal(unlist(strsplit(enc2utf8(some), "")), c("a", "\u00e9"))
   expect_error(gs_text(encodings = "utf-16"), class = "hegel_invalid_argument")
 })
@@ -195,25 +282,41 @@ test_that("Latin-1 finds code that ignores encodings, and is only reported when 
     y
   }
   text <- gs_text(encodings = c("UTF-8", "latin1"))
-  msg <- failure_message(function(tc) {
-    x <- tc$draw(text)
-    if (!identical(charToRaw(careless(x)), charToRaw(enc2utf8(x)))) stop("END")
-  }, print_blob = FALSE)
+  msg <- failure_message(
+    function(tc) {
+      x <- tc$draw(text)
+      if (!identical(charToRaw(careless(x)), charToRaw(enc2utf8(x)))) {
+        stop("END")
+      }
+    },
+    print_blob = FALSE
+  )
   expect_match(msg, '^x <- iconv\\(".*", "UTF-8", "latin1"\\)\nEND$')
-  msg <- failure_message(function(tc) {
-    x <- tc$draw(text)
-    if (nchar(x) > 1) stop("END")
-  }, print_blob = FALSE)
+  msg <- failure_message(
+    function(tc) {
+      x <- tc$draw(text)
+      if (nchar(x) > 1) stop("END")
+    },
+    print_blob = FALSE
+  )
   expect_equal(msg, 'x <- "00"\nEND')
 })
 
 test_that("lists and tuples of simple values keep their types", {
   dates <- sample_of(gs_lists(gs_dates(), max_size = 3))
   expect_setequal(lengths(dates), 0:3)
-  expect_true(all(vapply(unlist(dates, recursive = FALSE), inherits, NA, "Date")))
+  expect_true(all(vapply(
+    unlist(dates, recursive = FALSE),
+    inherits,
+    NA,
+    "Date"
+  )))
   x <- sample_of(gs_lists(gs_integers(1, 4), unique = TRUE))
   expect_false(any(vapply(x, anyDuplicated, 1L) > 0))
-  rec <- sample_of(gs_tuples(a = gs_factors("x"), b = gs_text(), c = gs_datetimes()), 1)[[1]]
+  rec <- sample_of(
+    gs_tuples(a = gs_factors("x"), b = gs_text(), c = gs_datetimes()),
+    1
+  )[[1]]
   expect_named(rec, c("a", "b", "c"))
   expect_equal(rec$a, factor("x"))
   expect_s3_class(rec$c, "POSIXct")

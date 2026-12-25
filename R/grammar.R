@@ -47,24 +47,54 @@
 #'   x <- tc$draw(sums)
 #'   stopifnot(is.numeric(eval(parse(text = x))))
 #' })
-gs_from_lark <- function(grammar, start = NULL, alphabet = NULL, max_size = NULL, max_depth = NULL) {
+gs_from_lark <- function(
+  grammar,
+  start = NULL,
+  alphabet = NULL,
+  max_size = NULL,
+  max_depth = NULL
+) {
   if (!is.character(grammar) || !length(grammar) || anyNA(grammar)) {
     invalid_argument("`grammar` must be a string, or a vector of lines.")
   }
-  if (!is.null(start)) check_string(start, "start")
+  if (!is.null(start)) {
+    check_string(start, "start")
+  }
   # 0 is the engine's default.
   limit <- function(x, arg, most) {
-    if (is.null(x)) return(0)
+    if (is.null(x)) {
+      return(0)
+    }
     if (!is_whole(x) || x < 1 || x > most) {
-      invalid_argument("`", arg, "` must be NULL, or a whole number from 1 to ", most, ".")
+      invalid_argument(
+        "`",
+        arg,
+        "` must be NULL, or a whole number from 1 to ",
+        most,
+        "."
+      )
     }
     x
   }
-  sizes <- as.double(c(limit(max_size, "max_size", 1048576), limit(max_depth, "max_depth", 500)))
+  sizes <- as.double(c(
+    limit(max_size, "max_size", 1048576),
+    limit(max_depth, "max_depth", 500)
+  ))
   # Always given an alphabet, so that it can't include NUL.
   letters <- if (is.null(alphabet)) gs_text() else gs_text(alphabet)
-  compiled <- new_strings("lark", paste(enc2utf8(grammar), collapse = "\n"), start, sizes, letters$strings)
-  new_generator("hegel_lark", compiled = compiled, name = "from_lark", ptype = character())
+  compiled <- new_strings(
+    "lark",
+    paste(enc2utf8(grammar), collapse = "\n"),
+    start,
+    sizes,
+    letters$strings
+  )
+  new_generator(
+    "hegel_lark",
+    compiled = compiled,
+    name = "from_lark",
+    ptype = character()
+  )
 }
 
 #' @export
