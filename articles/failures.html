@@ -145,9 +145,13 @@ look harder, set <code>test_cases = 10000</code>.</p>
 <p>To make hegel try past failures first, give it somewhere to save
 them:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/hegel_test.html">hegel_test</a></span><span class="op">(</span><span class="va">test</span>, database <span class="op">=</span> <span class="st">".hegel"</span>, database_key <span class="op">=</span> <span class="st">"average"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/hegel_test.html">hegel_test</a></span><span class="op">(</span><span class="va">test</span>, database <span class="op">=</span> <span class="st">".hegel"</span><span class="op">)</span></span></code></pre></div>
 <p>Add <code>.hegel</code> to <code>.gitignore</code> and
 <code>.Rbuildignore</code>.</p>
+<p>Failures are saved under the name of the test file and the
+description in <code><a href="https://testthat.r-lib.org/reference/test_that.html" class="external-link">test_that()</a></code>. If you rename the test, it
+starts afresh. Outside <code><a href="https://testthat.r-lib.org/reference/test_that.html" class="external-link">test_that()</a></code>, you may need to give a
+name yourself with <code>database_key</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="too-many-inputs-were-rejected">Too many inputs were rejected<a class="anchor" aria-label="anchor" href="#too-many-inputs-were-rejected"></a>
@@ -186,7 +190,7 @@ what happened, and ask for a summary:</p>
 <span><span class="co">##   * empty: 3.0% of test cases</span></span>
 <span><span class="co">##   * repeats: 68.0% of test cases</span></span>
 <span><span class="co">##   * unique: 29.0% of test cases</span></span>
-<span><span class="co">##   - during generate phase (0.0085 seconds):</span></span>
+<span><span class="co">##   - during generate phase (0.0146 seconds):</span></span>
 <span><span class="co">##     - Typical runtimes: &lt; 1ms</span></span>
 <span><span class="co">##     - 100 passing, 0 failing, and 0 invalid test cases</span></span>
 <span><span class="co">## </span></span>

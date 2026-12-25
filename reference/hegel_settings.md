@@ -49,11 +49,17 @@ hegel_settings(
 - database:
 
   Where to save failures so that later runs try them first: a path,
-  `"default"` or `"disabled"`. This also needs a `database_key`.
+  `"default"` or `"disabled"`.
 
 - database_key:
 
-  A name that identifies this test in the database.
+  A name for this test, which must not change between runs. Failures are
+  saved under it, and it decides the inputs when `derandomize` is
+  `TRUE`. By default, it is made from the test file and the description
+  in
+  [`test_that()`](https://testthat.r-lib.org/reference/test_that.html),
+  so you rarely need to set it. Several runs in one test are numbered in
+  order.
 
 - verbosity:
 

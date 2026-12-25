@@ -81,10 +81,16 @@ To make hegel try past failures first, give it somewhere to save them:
 
 ``` r
 
-hegel_test(test, database = ".hegel", database_key = "average")
+hegel_test(test, database = ".hegel")
 ```
 
 Add `.hegel` to `.gitignore` and `.Rbuildignore`.
+
+Failures are saved under the name of the test file and the description
+in [`test_that()`](https://testthat.r-lib.org/reference/test_that.html).
+If you rename the test, it starts afresh. Outside
+[`test_that()`](https://testthat.r-lib.org/reference/test_that.html),
+you may need to give a name yourself with `database_key`.
 
 ## Too many inputs were rejected
 
@@ -132,7 +138,7 @@ hegel_test(
     ##   * empty: 3.0% of test cases
     ##   * repeats: 68.0% of test cases
     ##   * unique: 29.0% of test cases
-    ##   - during generate phase (0.0085 seconds):
+    ##   - during generate phase (0.0146 seconds):
     ##     - Typical runtimes: < 1ms
     ##     - 100 passing, 0 failing, and 0 invalid test cases
     ## 

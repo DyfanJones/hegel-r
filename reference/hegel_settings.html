@@ -106,11 +106,15 @@ Use a string for seeds above 2^53.</p></dd>
 
 <dt id="arg-database">database<a class="anchor" aria-label="anchor" href="#arg-database"></a></dt>
 <dd><p>Where to save failures so that later runs try them first: a
-path, <code>"default"</code> or <code>"disabled"</code>. This also needs a <code>database_key</code>.</p></dd>
+path, <code>"default"</code> or <code>"disabled"</code>.</p></dd>
 
 
 <dt id="arg-database-key">database_key<a class="anchor" aria-label="anchor" href="#arg-database-key"></a></dt>
-<dd><p>A name that identifies this test in the database.</p></dd>
+<dd><p>A name for this test, which must not change between runs.
+Failures are saved under it, and it decides the inputs when <code>derandomize</code> is
+<code>TRUE</code>. By default, it is made from the test file and the description in
+<code><a href="https://testthat.r-lib.org/reference/test_that.html" class="external-link">test_that()</a></code>, so you rarely need to set it. Several runs in one test are
+numbered in order.</p></dd>
 
 
 <dt id="arg-verbosity">verbosity<a class="anchor" aria-label="anchor" href="#arg-verbosity"></a></dt>
