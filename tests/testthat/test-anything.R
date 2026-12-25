@@ -83,6 +83,7 @@ test_that("values can be pasted back into R", {
       list("\U0001f600", "\U0001f600\n"),
       structure(list(1, "\u0001\U{0393b7}"), names = c("", "")),
       list(),
+      .Machine$double.xmax * c(a = 1, b = -1, c = NA, d = 0.1),
       data.frame(row.names = 1:3)
     )
   )
@@ -93,19 +94,12 @@ test_that("values can be pasted back into R", {
         eval(parse(text = code, keep.source = FALSE)),
         error = identity
       )
-      isTRUE(all.equal(
-        back,
-        value,
-        tolerance = 1e-14,
-        check.environment = FALSE
-      ))
+      is_close(back, value)
     },
     codes,
     values
   )
-  # On Apple silicon, R reads the largest number as Inf.
-  largest <- grepl("1.7976931348623157e+308", codes, fixed = TRUE)
-  expect_identical(codes[!unlist(same) & !largest], character())
+  expect_identical(codes[!unlist(same)], character())
 })
 
 test_that("lists are written with their elements in readable form", {

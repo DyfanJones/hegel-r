@@ -246,6 +246,15 @@ readable_code <- function(x) {
   ) {
     text_code(x)
   } else if (
+    is.double(x) &&
+      !is.object(x) &&
+      all(names(attributes(x)) %in% "names") &&
+      (.Machine$double.xmax %in%
+        abs(x) ||
+        !is_close(read_code(plain_code(x)), x))
+  ) {
+    number_code(x)
+  } else if (
     is.list(x) &&
       !is.object(x) &&
       length(x) &&
@@ -330,19 +339,77 @@ readable_code <- function(x) {
   if (is.null(code)) {
     return(NULL)
   }
-  if (same_value(eval(parse(text = code, keep.source = FALSE), baseenv()), x)) {
+  if (same_value(read_code(code), x)) {
     code
   }
 }
 
-# as.POSIXct() can differ in how it orders its attributes.
-#
-# On Apple silicon, R can be out by a rounding error when it reads a number with 17 digits,
-# so allow for that.
 same_value <- function(x, y) {
-  isTRUE(all.equal(x, y, tolerance = 1e-14, check.environment = FALSE)) &&
+  is_close(x, y) &&
     identical(class(x), class(y)) &&
     (!is.character(x) || identical(Encoding(x), Encoding(y)))
+}
+
+# On ARM, R can be out by a rounding error when it reads a number with 17 digits, so allow
+# for that in each number. all.equal() looks at the average difference instead, which goes
+# wrong when the numbers are so large that their sum is Inf.
+is_close <- function(x, y) {
+  if (!(is.double(x) && is.double(y)) && !(is.list(x) && is.list(y))) {
+    return(isTRUE(all.equal(x, y, check.environment = FALSE)))
+  }
+  # as.POSIXct() can differ in how it orders its attributes.
+  kept <- names(attributes(x))
+  if (
+    length(x) != length(y) ||
+      !setequal(kept, names(attributes(y))) ||
+      !all(vapply(kept, function(a) is_close(attr(x, a), attr(y, a)), NA))
+  ) {
+    return(FALSE)
+  }
+  # A time is written as text, so it has no rounding error.
+  tolerance <- if (inherits(x, "POSIXct")) 0 else 1e-14
+  x <- unclass(x)
+  y <- unclass(y)
+  if (is.list(x)) {
+    return(all(as.logical(Map(is_close, x, y))))
+  }
+  missing <- is.na(x)
+  identical(as.vector(missing), as.vector(is.na(y))) &&
+    all((x == y | abs(x - y) <= tolerance * pmin(abs(x), abs(y)))[!missing])
+}
+
+read_code <- function(code) {
+  eval(parse(text = code, keep.source = FALSE), baseenv())
+}
+
+# Numbers that R may not read back from their digits. On ARM, it reads the largest number
+# as Inf, and on Windows it also writes the last digit wrong. Hegel often tries that one,
+# so write its name. It can be wrong about very small numbers too. Those are written in
+# hexadecimal, which is exact, but only if they need it. On Windows, R can't read the
+# smallest of all that way, so they are multiples of the smallest there is.
+number_code <- function(x) {
+  codes <- vapply(
+    unname(x),
+    function(number) {
+      code <- plain_code(number)
+      if (number %in% .Machine$double.xmax) {
+        ".Machine$double.xmax"
+      } else if (number %in% -.Machine$double.xmax) {
+        "-.Machine$double.xmax"
+      } else if (is_close(read_code(code), number)) {
+        code
+      } else if (abs(number) < .Machine$double.xmin) {
+        sprintf("%.0f * 2^-1074", number * 2^1000 * 2^74)
+      } else {
+        sprintf("%a", number)
+      }
+    },
+    ""
+  )
+  if (length(codes) == 1L && is.null(names(x))) {
+    return(codes)
+  }
+  sprintf("c(%s)", paste0(name_codes(x), codes, collapse = ", "))
 }
 
 # Text that deparse() doesn't write well: strings in Latin-1, which would paste back
