@@ -7,7 +7,8 @@ drawn <- function(...) {
 test_that("seeds and derandomize fix the inputs", {
   expect_identical(drawn(seed = 1), drawn(seed = 1))
   expect_false(identical(drawn(seed = 1), drawn(seed = 2)))
-  expect_identical(drawn(derandomize = TRUE), drawn(derandomize = TRUE))
+  fixed <- function(key) drawn(derandomize = TRUE, database_key = key)
+  expect_identical(fixed("a"), fixed("a"))
   expect_identical(
     drawn(seed = "18446744073709551615"),
     drawn(seed = "18446744073709551615")
@@ -68,9 +69,12 @@ test_that("inputs are fixed on CRAN", {
     NOT_CRAN = "false",
     HEGEL_DERANDOMIZE = "false"
   )
-  expect_identical(drawn(), drawn())
+  same <- function() {
+    identical(drawn(database_key = "a"), drawn(database_key = "a"))
+  }
+  expect_true(same())
   Sys.setenv(NOT_CRAN = "true")
-  expect_false(identical(drawn(), drawn()))
+  expect_false(same())
 })
 
 test_that("settings print", {

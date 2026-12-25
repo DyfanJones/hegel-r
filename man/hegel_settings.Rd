@@ -32,9 +32,13 @@ Use a string for seeds above 2^53.}
 \item{derandomize}{If \code{TRUE}, use the same inputs on every run.}
 
 \item{database}{Where to save failures so that later runs try them first: a
-path, \code{"default"} or \code{"disabled"}. This also needs a \code{database_key}.}
+path, \code{"default"} or \code{"disabled"}.}
 
-\item{database_key}{A name that identifies this test in the database.}
+\item{database_key}{A name for this test, which must not change between runs.
+Failures are saved under it, and it decides the inputs when \code{derandomize} is
+\code{TRUE}. By default, it is made from the test file and the description in
+\code{test_that()}, so you rarely need to set it. Several runs in one test are
+numbered in order.}
 
 \item{verbosity}{\code{"quiet"}, \code{"normal"}, \code{"verbose"} or \code{"debug"}.}
 

@@ -94,6 +94,7 @@ run_property <- function(
     invalid_argument("`reproduce_failure` must be one or more strings.")
   }
   handle <- resolve_settings(settings)
+  name_test(handle, settings)
   resolved <- .Call(C_settings_get, handle)
   local_rng()
 

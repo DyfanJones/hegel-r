@@ -35,8 +35,12 @@
 #'   Use a string for seeds above 2^53.
 #' @param derandomize If `TRUE`, use the same inputs on every run.
 #' @param database Where to save failures so that later runs try them first: a
-#'   path, `"default"` or `"disabled"`. This also needs a `database_key`.
-#' @param database_key A name that identifies this test in the database.
+#'   path, `"default"` or `"disabled"`.
+#' @param database_key A name for this test, which must not change between runs.
+#'   Failures are saved under it, and it decides the inputs when `derandomize` is
+#'   `TRUE`. By default, it is made from the test file and the description in
+#'   `test_that()`, so you rarely need to set it. Several runs in one test are
+#'   numbered in order.
 #' @param verbosity `"quiet"`, `"normal"`, `"verbose"` or `"debug"`.
 #' @param phases Which phases to run: any of `"explicit"`, `"reuse"`,
 #'   `"generate"`, `"target"` and `"shrink"`.
