@@ -16,8 +16,8 @@ gs_data_frames(..., min_rows = 0, max_rows = NULL)
 
   Named generators, one for each column. Each makes one value, for one
   row. For a column without repeats, such as an ID, use
-  `gs_vectors(..., unique = TRUE)`, and leave its size to the data
-  frame.
+  `gs_vectors(..., unique = TRUE)`, or `unique_by`, and leave its size
+  to the data frame.
 
 - min_rows, max_rows:
 

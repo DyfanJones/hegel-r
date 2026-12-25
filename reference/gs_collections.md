@@ -21,10 +21,17 @@ gs_vectors(
   min_size = 0,
   max_size = NULL,
   unique = FALSE,
-  ptype = NULL
+  ptype = NULL,
+  unique_by = NULL
 )
 
-gs_lists(elements, min_size = 0, max_size = NULL, unique = FALSE)
+gs_lists(
+  elements,
+  min_size = 0,
+  max_size = NULL,
+  unique = FALSE,
+  unique_by = NULL
+)
 
 gs_tuples(...)
 
@@ -55,6 +62,11 @@ gs_samples(elements, min_size = 0, max_size = NULL, replacement = TRUE)
   An empty vector of the right type, such as
   [`character()`](https://rdrr.io/r/base/character.html). Only needed
   when `gs_vectors()` can't tell what an empty vector should be.
+
+- unique_by:
+
+  A function that gives the part of an element that must be different,
+  such as `function(x) x$id`.
 
 - ...:
 
@@ -105,4 +117,12 @@ hegel_examples(gs_permutations(1:5), 2)
 #> [[2]]
 #> [1] 2 1 5 4 3
 #> 
+
+# Users can share a name, but not an ID
+user <- gs_tuples(id = gs_integers(1, 9), name = gs_sampled_from(c("a", "b")))
+users <- gs_lists(user, max_size = 3, unique_by = \(x) x$id)
+str(hegel_examples(users, 2))
+#> List of 2
+#>  $ : list()
+#>  $ : list()
 ```

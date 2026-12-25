@@ -147,6 +147,8 @@ The engine still chooses the actions.
   wrong thing.
 - Checks run after every action. Hegel’s default is to run them some of
   the time, which makes it harder to see which action broke something.
+- Weights are an argument, `weights = c(add = 3)`, so that an action is
+  still a plain function.
 - There are no pools. Drawing from what the state holds, with
   [`gs_sampled_from()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md),
   shrank as well in our tests.
@@ -206,11 +208,10 @@ with it
 
 Hegel’s other frontends have these, and libhegel supports them:
 
-1.  Pools, weights and several workers in stateful tests
+1.  Pools and several workers in stateful tests
 2.  `deferred()` generators, for two kinds of value that contain each
     other
-3.  Times of day, durations, generated time zones, and date-times
-    without one
+3.  Generated time zones, and date-times without one
 4.  In
     [`gs_from_lark()`](https://dyfanjones.github.io/hegel-r/reference/gs_from_lark.md),
     imports of your own files, and terminals with a generator
@@ -219,5 +220,5 @@ Hegel’s other frontends have these, and libhegel supports them:
 7.  Sets and dictionaries, if a good R equivalent turns up
 8.  Run logs (`observability`)
 
-And for R itself: matrices, list columns, attributes, and text that
-isn’t valid in its encoding.
+And for R itself: generators for matrices, list columns, attributes, and
+text that isn’t valid in its encoding.

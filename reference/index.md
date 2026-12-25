@@ -33,7 +33,9 @@ Generators describe the values to try. Their names start with `gs_`.
 - [`gs_factors()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
   [`gs_dates()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
   [`gs_datetimes()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
-  : Factors, dates and date-times
+  [`gs_times()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
+  [`gs_durations()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
+  : Factors, dates and times
 - [`gs_vectors()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md)
   [`gs_lists()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md)
   [`gs_tuples()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md)
@@ -57,6 +59,9 @@ Generators describe the values to try. Their names start with `gs_`.
 - [`gs_recursive()`](https://dyfanjones.github.io/hegel-r/reference/gs_recursive.md)
   : Nested values
 - [`gs_anything()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md)
+  [`gs_any_vector()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md)
+  [`gs_any_list()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md)
+  [`gs_any_data_frame()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md)
   : Any R data
 - [`hegel_examples()`](https://dyfanjones.github.io/hegel-r/reference/hegel_examples.md)
   : See what a generator makes

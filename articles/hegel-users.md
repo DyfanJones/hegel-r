@@ -15,6 +15,7 @@ follows them.
 | `@hegel.explicit_test_case(x=1)` | `explicit_test_cases = list(list(x = 1))` |
 | `hegel.StateMachine` | [`hegel_stateful()`](https://dyfanjones.github.io/hegel-r/reference/hegel_stateful.md) |
 | `@hegel.rule()` | a function in `actions` |
+| `@hegel.rule(weight=3)` | `weights = c(name = 3)` |
 | `@hegel.invariant(always_run=True)` | `always` |
 
 ## Different because R is
@@ -25,6 +26,8 @@ follows them.
 | `gs.lists()` | [`gs_vectors()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md) for atomic vectors, [`gs_lists()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md) for lists |
 | `gs.fixed_dicts({"a": ...})` | `gs_tuples(a = ...)`, which gives a named list |
 | `temporal.instants()` | [`gs_datetimes()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), which gives `POSIXct` |
+| `temporal.times()` | [`gs_times()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), which gives the hms package’s class |
+| `temporal.durations()` | [`gs_durations()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), which gives `difftime` in the units you choose |
 |  | [`gs_factors()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_data_frames()`](https://dyfanjones.github.io/hegel-r/reference/gs_data_frames.md), and `allow_na = TRUE` for missing values |
 
 There is no decorator.

@@ -15,6 +15,7 @@ hegel_stateful(
   finish = NULL,
   ...,
   steps = 50,
+  weights = NULL,
   settings = NULL,
   reproduce_failure = NULL
 )
@@ -55,6 +56,14 @@ hegel_stateful(
 - steps:
 
   The most actions in one test case.
+
+- weights:
+
+  How often to pick each action compared with the others, as in
+  `c(add = 3)`. Actions you leave out have a weight of 1. This is a
+  guide and not an exact share, as Hegel also turns some actions off for
+  part of a test case. It makes little difference if there are only two
+  or three actions.
 
 - settings:
 

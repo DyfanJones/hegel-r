@@ -106,6 +106,7 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <p><strong>Stateful tests are functions, not a class.</strong> Hegel’s other frontends use a class with rules and invariants. <code><a href="reference/hegel_stateful.html">hegel_stateful()</a></code> takes a list of each, as R has no one class system that everyone uses. The engine still chooses the actions.</p>
 <ul><li>The state is an environment. With a list, an action that forgot to return it would lose its changes, and the test would quietly check the wrong thing.</li>
 <li>Checks run after every action. Hegel’s default is to run them some of the time, which makes it harder to see which action broke something.</li>
+<li>Weights are an argument, <code>weights = c(add = 3)</code>, so that an action is still a plain function.</li>
 <li>There are no pools. Drawing from what the state holds, with <code><a href="reference/gs_combinators.html">gs_sampled_from()</a></code>, shrank as well in our tests.</li>
 </ul></div>
 <div class="section level2">
@@ -134,10 +135,10 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <div class="section level2">
 <h2 id="not-here-yet">Not here yet<a class="anchor" aria-label="anchor" href="#not-here-yet"></a></h2>
 <p>Hegel’s other frontends have these, and libhegel supports them:</p>
-<ol style="list-style-type: decimal"><li>Pools, weights and several workers in stateful tests</li>
+<ol style="list-style-type: decimal"><li>Pools and several workers in stateful tests</li>
 <li>
 <code>deferred()</code> generators, for two kinds of value that contain each other</li>
-<li>Times of day, durations, generated time zones, and date-times without one</li>
+<li>Generated time zones, and date-times without one</li>
 <li>In <code><a href="reference/gs_from_lark.html">gs_from_lark()</a></code>, imports of your own files, and terminals with a generator</li>
 <li>
 <code>tc$repeat()</code>, <code>tc$clone()</code> and <code>tc$set_worker()</code>
@@ -145,7 +146,7 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <li>The engine’s pretty printer</li>
 <li>Sets and dictionaries, if a good R equivalent turns up</li>
 <li>Run logs (<code>observability</code>)</li>
-</ol><p>And for R itself: matrices, list columns, attributes, and text that isn’t valid in its encoding.</p>
+</ol><p>And for R itself: generators for matrices, list columns, attributes, and text that isn’t valid in its encoding.</p>
 </div>
 </div>
 

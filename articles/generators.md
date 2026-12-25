@@ -19,10 +19,12 @@ lists every generator.
 | A list | `gs_lists(gs_text())`, or `gs_tuples(a = ..., b = ...)` for fixed elements |
 | One of a few choices | `gs_sampled_from(c("left", "right"))` |
 | Dates, times and factors | [`gs_dates()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_datetimes()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_factors()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md) |
+| Times of day, and lengths of time | [`gs_times()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_durations()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md) |
 | A data frame | `gs_data_frames(id = ..., value = ...)` |
 | Text in a certain format | `gs_from_regex("[A-Z]{2}[0-9]{4}")`, [`gs_emails()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md), [`gs_urls()`](https://dyfanjones.github.io/hegel-r/reference/gs_strings.md) |
 | Text that follows a grammar | [`gs_from_lark()`](https://dyfanjones.github.io/hegel-r/reference/gs_from_lark.md) |
 | A value or `NULL` | `gs_optional(gs_integers())` |
+| Any vector, list or data frame | [`gs_any_vector()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md), [`gs_any_list()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md), [`gs_any_data_frame()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md) |
 | Any R data at all | [`gs_anything()`](https://dyfanjones.github.io/hegel-r/reference/gs_anything.md) |
 
 Generators for single values take `allow_na = TRUE` to include missing
@@ -137,6 +139,11 @@ hegel_examples(orders, 2)
     ## [[2]]
     ##   id group value
     ## 1  6     a    89
+
+Use `unique_by` when only part of a value can’t repeat.
+[`gs_lists()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md)
+has it too, so this makes users with different IDs:
+`gs_lists(user, unique_by = \(x) x$id)`.
 
 Without `min_rows`, some data frames have no rows. Leave it out if you
 can, because they often cause bugs. For a tibble, add

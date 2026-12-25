@@ -120,24 +120,37 @@ the inputs your function needs. The <a href="../reference/index.html">reference<
 </td>
 </tr>
 <tr class="even">
+<td>Times of day, and lengths of time</td>
+<td>
+<code><a href="../reference/gs_dates.html">gs_times()</a></code>, <code><a href="../reference/gs_dates.html">gs_durations()</a></code>
+</td>
+</tr>
+<tr class="odd">
 <td>A data frame</td>
 <td><code>gs_data_frames(id = ..., value = ...)</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Text in a certain format</td>
 <td>
 <code>gs_from_regex("[A-Z]{2}[0-9]{4}")</code>,
 <code><a href="../reference/gs_strings.html">gs_emails()</a></code>, <code><a href="../reference/gs_strings.html">gs_urls()</a></code>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Text that follows a grammar</td>
 <td><code><a href="../reference/gs_from_lark.html">gs_from_lark()</a></code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>A value or <code>NULL</code>
 </td>
 <td><code>gs_optional(gs_integers())</code></td>
+</tr>
+<tr class="odd">
+<td>Any vector, list or data frame</td>
+<td>
+<code><a href="../reference/gs_anything.html">gs_any_vector()</a></code>, <code><a href="../reference/gs_anything.html">gs_any_list()</a></code>,
+<code><a href="../reference/gs_anything.html">gs_any_data_frame()</a></code>
+</td>
 </tr>
 <tr class="even">
 <td>Any R data at all</td>
@@ -233,6 +246,9 @@ explains the rest.</p>
 <span><span class="co">## [[2]]</span></span>
 <span><span class="co">##   id group value</span></span>
 <span><span class="co">## 1  6     a    89</span></span></code></pre>
+<p>Use <code>unique_by</code> when only part of a value can’t repeat.
+<code><a href="../reference/gs_collections.html">gs_lists()</a></code> has it too, so this makes users with different
+IDs: <code>gs_lists(user, unique_by = \(x) x$id)</code>.</p>
 <p>Without <code>min_rows</code>, some data frames have no rows. Leave
 it out if you can, because they often cause bugs. For a tibble, add
 <code>|&gt; gs_map(tibble::as_tibble)</code>.</p>
