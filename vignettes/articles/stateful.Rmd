@@ -117,6 +117,11 @@ and hegel picks another. Put it first, before anything changes.
 
 If an action is skipped every time, you get a warning, because it wasn't tested.
 
+## Actions that matter more
+
+With many actions, the one you care about may not come up often. `weights = c(put = 5)` picks
+`put` more often than the others.
+
 ## Things from earlier actions
 
 `delete` needs a key that an earlier `put` made. Keep track of them in the state, and pick

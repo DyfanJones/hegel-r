@@ -126,6 +126,8 @@ that everyone uses. The engine still chooses the actions.
   its changes, and the test would quietly check the wrong thing.
 - Checks run after every action. Hegel's default is to run them some of the time, which
   makes it harder to see which action broke something.
+- Weights are an argument, `weights = c(add = 3)`, so that an action is still a plain
+  function.
 - There are no pools. Drawing from what the state holds, with `gs_sampled_from()`, shrank
   as well in our tests.
 
@@ -170,13 +172,13 @@ header diff.
 
 Hegel's other frontends have these, and libhegel supports them:
 
-1. Pools, weights and several workers in stateful tests
+1. Pools and several workers in stateful tests
 2. `deferred()` generators, for two kinds of value that contain each other
-3. Times of day, durations, generated time zones, and date-times without one
+3. Generated time zones, and date-times without one
 4. In `gs_from_lark()`, imports of your own files, and terminals with a generator
 5. `tc$repeat()`, `tc$clone()` and `tc$set_worker()`
 6. The engine's pretty printer
 7. Sets and dictionaries, if a good R equivalent turns up
 8. Run logs (`observability`)
 
-And for R itself: matrices, list columns, attributes, and text that isn't valid in its encoding.
+And for R itself: generators for matrices, list columns, attributes, and text that isn't valid in its encoding.

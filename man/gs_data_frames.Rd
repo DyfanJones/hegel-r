@@ -9,7 +9,8 @@ gs_data_frames(..., min_rows = 0, max_rows = NULL)
 \arguments{
 \item{...}{Named generators, one for each column. Each makes one value, for one
 row. For a column without repeats, such as an ID, use
-\code{gs_vectors(..., unique = TRUE)}, and leave its size to the data frame.}
+\code{gs_vectors(..., unique = TRUE)}, or \code{unique_by}, and leave its size to the data
+frame.}
 
 \item{min_rows, max_rows}{Fewest and most rows. \code{NULL} leaves the maximum to the
 engine.}

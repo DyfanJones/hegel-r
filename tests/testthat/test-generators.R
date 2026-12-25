@@ -322,3 +322,86 @@ test_that("lists and tuples of simple values keep their types", {
   expect_s3_class(rec$c, "POSIXct")
   expect_equal(sample_of(gs_tuples(), 1), list(list()))
 })
+
+test_that("times of day respect their limits and precision", {
+  x <- do.call(c, sample_of(gs_times("9:00", "17:30", precision = "minutes")))
+  seconds <- as.double(x, units = "secs")
+  expect_true(all(seconds >= 9 * 3600 & seconds <= 17.5 * 3600))
+  expect_true(all(seconds %% 60 == 0))
+  expect_s3_class(gs_times()$ptype, c("hms", "difftime"), exact = TRUE)
+
+  # Both limits can be reached, though 0.3 isn't exact as a number.
+  x <- sample_of(gs_times("0:00:00.1", "0:00:00.3", precision = "milliseconds"))
+  expect_equal(range(vapply(x, as.double, 0)), c(0.1, 0.3))
+  expect_identical(gs_times(as.difftime(1.5, units = "hours"))$min, 5400)
+  x <- sample_of(gs_vectors(gs_times(allow_na = TRUE), 5, 5))
+  expect_true(anyNA(do.call(c, x)))
+
+  for (bad in list("24:00", "9", "9:60", 9, c("9:00", "10:00"), NA)) {
+    expect_error(gs_times(bad), "time of day")
+  }
+  expect_error(gs_times("10:00", "9:00"), class = "hegel_invalid_argument")
+})
+
+test_that("durations have the units you ask for", {
+  days <- sample_of(gs_durations(0, 14, units = "days", precision = "hours"))
+  expect_true(all(vapply(days, units, "") == "days"))
+  n <- vapply(days, as.double, 0)
+  expect_true(all(n >= 0 & n <= 14))
+  expect_equal(n * 24, round(n * 24))
+  expect_true(any(n != round(n)))
+
+  limit <- as.difftime(2, units = "hours")
+  minutes <- sample_of(gs_durations(-limit, limit, units = "mins"))
+  expect_lte(max(abs(vapply(minutes, as.double, 0))), 120)
+  expect_true(any(vapply(sample_of(gs_durations()), as.double, 0) < 0))
+
+  expect_error(gs_durations(units = "years"), "`units` must be one of")
+  expect_error(gs_durations(2, 1), class = "hegel_invalid_argument")
+  expect_error(gs_durations(1e12, units = "weeks"), "999999999 days")
+})
+
+test_that("times and durations are shown as code", {
+  expect_identical(
+    format_value(as.difftime(c(1.5, NA), units = "days")),
+    "as.difftime(c(1.5, NA), units = \"days\")"
+  )
+  skip_if_not_installed("hms")
+  values <- c(
+    sample_of(gs_times()),
+    sample_of(gs_vectors(gs_times(precision = "milliseconds", allow_na = TRUE)))
+  )
+  codes <- vapply(values, format_value, "")
+  expect_true(all(startsWith(codes, "hms::")))
+  expect_identical(
+    format_value(hms::hms(c(34200, NA))),
+    "hms::as_hms(c(\"09:30:00\", NA))"
+  )
+  expect_equal(lapply(codes, function(x) eval(parse(text = x))), values)
+  expect_identical(format_value(gs_times()$ptype), "hms::as_hms(character(0))")
+})
+
+test_that("elements can be unique by part of them", {
+  user <- gs_tuples(id = gs_integers(1, 5), name = gs_sampled_from(c("a", "b")))
+  users <- sample_of(gs_lists(user, unique_by = function(x) x$id))
+  ids <- lapply(users, function(u) vapply(u, function(x) x$id, 1L))
+  expect_false(any(vapply(ids, anyDuplicated, 1L) > 0))
+  names <- lapply(users, function(u) vapply(u, function(x) x$name, ""))
+  expect_true(any(vapply(names, anyDuplicated, 1L) > 0))
+
+  by_month <- gs_vectors(gs_dates(), unique_by = function(x) format(x, "%m"))
+  x <- sample_of(by_month)
+  expect_true(all(vapply(x, inherits, NA, "Date")))
+  expect_false(any(
+    vapply(x, function(d) anyDuplicated(format(d, "%m")), 1L) > 0
+  ))
+
+  # A minimum size is still reached
+  x <- sample_of(gs_lists(gs_integers(0, 9), 5, 5, unique_by = function(x) {
+    x %% 5L
+  }))
+  expect_true(all(lengths(x) == 5))
+
+  expect_error(gs_lists(user, unique = TRUE, unique_by = identity), "not both")
+  expect_error(gs_vectors(gs_integers(), unique_by = 1), "must be a function")
+})

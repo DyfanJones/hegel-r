@@ -272,6 +272,28 @@ readable_code <- function(x) {
       plain_code(time),
       plain_code(attr(x, "tzone"))
     )
+  } else if (identical(class(x), c("hms", "difftime"))) {
+    # Only used if hms is installed, as this code is run to check it.
+    s <- as.double(x)
+    if (all(is.na(s) | s == floor(s))) {
+      time <- sprintf(
+        "%02.0f:%02.0f:%02.0f",
+        s %/% 3600,
+        s %/% 60 %% 60,
+        s %% 60
+      )
+      time[is.na(s)] <- NA
+      sprintf("hms::as_hms(%s)", plain_code(time))
+    } else {
+      # as_hms() loses a little when it reads part of a second.
+      sprintf("hms::hms(%s)", plain_code(s))
+    }
+  } else if (identical(class(x), "difftime")) {
+    sprintf(
+      "as.difftime(%s, units = %s)",
+      plain_code(as.double(x)),
+      plain_code(units(x))
+    )
   } else if (is.factor(x)) {
     sprintf(
       "factor(%s, levels = %s%s)",

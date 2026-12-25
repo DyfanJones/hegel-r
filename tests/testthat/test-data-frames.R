@@ -229,3 +229,17 @@ test_that("bad arguments are reported when the generator is made", {
     "one value for each row"
   )
 })
+
+test_that("a column can be unique by part of its values", {
+  frames <- sample_of(gs_data_frames(
+    n = gs_vectors(gs_integers(0, 99), unique_by = function(x) x %/% 10L),
+    id = gs_vectors(gs_integers(0, 20), unique = TRUE),
+    max_rows = 8
+  ))
+  repeats <- function(f) {
+    any(vapply(frames, function(x) anyDuplicated(f(x)) > 0, NA))
+  }
+  expect_false(repeats(function(x) x$n %/% 10L))
+  expect_false(repeats(function(x) x$id))
+  expect_gt(max(vapply(frames, nrow, 1L)), 3)
+})

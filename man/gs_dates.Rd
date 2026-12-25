@@ -4,7 +4,9 @@
 \alias{gs_dates}
 \alias{gs_factors}
 \alias{gs_datetimes}
-\title{Factors, dates and date-times}
+\alias{gs_times}
+\alias{gs_durations}
+\title{Factors, dates and times}
 \usage{
 gs_factors(levels, ordered = FALSE, allow_na = FALSE)
 
@@ -23,6 +25,21 @@ gs_datetimes(
   precision = "seconds",
   allow_na = FALSE
 )
+
+gs_times(
+  min_value = NULL,
+  max_value = NULL,
+  precision = "seconds",
+  allow_na = FALSE
+)
+
+gs_durations(
+  min_value = NULL,
+  max_value = NULL,
+  units = "secs",
+  precision = "seconds",
+  allow_na = FALSE
+)
 }
 \arguments{
 \item{levels}{Levels of the factor.}
@@ -33,7 +50,9 @@ gs_datetimes(
 
 \item{min_value, max_value}{Earliest and latest value: a date or date-time, or a
 string that can be converted to one. Strings for \code{gs_datetimes()} are read in
-\code{tz}. By default, from the year 1 to 9999.}
+\code{tz}. By default, from the year 1 to 9999. For \code{gs_times()}, a string such as
+\code{"09:30"}, or a \code{difftime} since midnight. For \code{gs_durations()}, a \code{difftime}, or a
+number in \code{units}.}
 
 \item{weekdays, months}{Limit dates to these weekdays (1 is Monday and 7 is
 Sunday) or months (1 to 12).}
@@ -42,6 +61,9 @@ Sunday) or months (1 to 12).}
 
 \item{precision}{\code{"seconds"}, \code{"milliseconds"}, \code{"minutes"} or \code{"hours"}. R
 stores times as numbers that can't hold every fraction of a second exactly.}
+
+\item{units}{Units of the result: \code{"secs"}, \code{"mins"}, \code{"hours"}, \code{"days"} or
+\code{"weeks"}.}
 }
 \value{
 A generator.
@@ -55,6 +77,11 @@ Dates and times include ones that often cause bugs, such as leap days, the ends
 of years, and moments when clocks change. Failures shrink towards the first
 level, or towards the start of the year 2000.
 
+\code{gs_times()} makes times of day, of the class that the hms package uses.
+\code{gs_durations()} makes a \code{difftime}, which can be negative. Code that ignores the
+units of a \code{difftime} is a common bug, so try more than one:
+\code{gs_one_of(gs_durations(units = "secs"), gs_durations(units = "days"))}.
+
 \code{gs_datetimes()} is much slower over a long period, as the engine looks for
 clock changes in every time zone. If a test is slow, set limits of a few years.
 }
@@ -62,4 +89,6 @@ clock changes in every time zone. If a test is slow, set limits of a few years.
 hegel_examples(gs_factors(c("low", "high")), 2)
 hegel_examples(gs_dates("2026-01-01", "2026-12-31", weekdays = 1:5), 3)
 hegel_examples(gs_datetimes(tz = "Europe/London"), 3)
+hegel_examples(gs_times("09:00", "17:30", precision = "minutes"), 3)
+hegel_examples(gs_durations(0, 14, units = "days", precision = "hours"), 3)
 }

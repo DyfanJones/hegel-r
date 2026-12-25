@@ -226,3 +226,40 @@ test_that("mistakes give a clear error", {
   bad(counter, list(add = add), finish = function() 1)
   bad(counter, list(add = add), steps = 0)
 })
+
+test_that("weights change how often actions are picked", {
+  # The share of the actions that were `a`, out of five.
+  share <- function(weights) {
+    ran <- c(a = 0, b = 0, c = 0, d = 0, e = 0)
+    actions <- lapply(names(ran), function(name) {
+      function(state) ran[[name]] <<- ran[[name]] + 1
+    })
+    names(actions) <- names(ran)
+    hegel_stateful(
+      counter,
+      actions,
+      weights = weights,
+      seed = 1,
+      test_cases = 500
+    )
+    ran[["a"]] / sum(ran)
+  }
+  expect_gt(share(c(a = 20)), share(NULL) + 0.1)
+  expect_lt(share(c(a = 0.01)), share(NULL) - 0.05)
+})
+
+test_that("bad weights are errors", {
+  run <- function(weights) {
+    hegel_stateful(counter, list(add = add), weights = weights)
+  }
+  expect_error(run(c(sub = 2)), "no action called `sub`", fixed = TRUE)
+  for (bad in list(
+    2,
+    c(add = 0),
+    c(add = Inf),
+    c(add = NA_real_),
+    c(add = "2")
+  )) {
+    expect_error(run(bad), class = "hegel_invalid_argument")
+  }
+})

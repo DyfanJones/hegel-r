@@ -143,3 +143,27 @@ test_that("a rounding error in a number doesn't count as a difference", {
   time <- as.POSIXct("2026-01-01", tz = "UTC")
   expect_false(same_value(time + 1e-6, time))
 })
+
+test_that("any vector, list or data frame can be limited", {
+  vectors <- sample_of(gs_any_vector(1, 3, allow_na = FALSE), 500)
+  expect_setequal(lengths(vectors), 1:3)
+  expect_true(all(vapply(vectors, is.atomic, NA)))
+  plain <- Filter(function(x) !is.double(x) || is.object(x), vectors)
+  expect_false(any(vapply(plain, anyNA, NA)))
+  expect_true(any(vapply(sample_of(gs_any_vector()), anyNA, NA)))
+
+  lists <- sample_of(gs_any_list(2, 3))
+  expect_true(all(vapply(lists, is.list, NA)))
+  expect_setequal(lengths(lists), 2:3)
+
+  frames <- sample_of(gs_any_data_frame(1, 2))
+  expect_true(all(vapply(frames, is.data.frame, NA)))
+  expect_setequal(vapply(frames, nrow, 1L), 1:2)
+  nested <- function(x) any(vapply(x, function(v) length(dim(v)) > 0, NA))
+  expect_false(any(vapply(frames, nested, NA)))
+  frames <- sample_of(gs_any_data_frame(nested = TRUE))
+  expect_true(any(vapply(frames, nested, NA)))
+
+  expect_error(gs_any_vector(3, 1), class = "hegel_invalid_argument")
+  expect_error(gs_any_data_frame(-1), class = "hegel_invalid_argument")
+})

@@ -16,6 +16,7 @@ hegel runs on the same engine as Hegel's other frontends, and the API follows th
 | `@hegel.explicit_test_case(x=1)` | `explicit_test_cases = list(list(x = 1))` |
 | `hegel.StateMachine` | `hegel_stateful()` |
 | `@hegel.rule()` | a function in `actions` |
+| `@hegel.rule(weight=3)` | `weights = c(name = 3)` |
 | `@hegel.invariant(always_run=True)` | `always` |
 
 ## Different because R is
@@ -26,6 +27,8 @@ hegel runs on the same engine as Hegel's other frontends, and the API follows th
 | `gs.lists()` | `gs_vectors()` for atomic vectors, `gs_lists()` for lists |
 | `gs.fixed_dicts({"a": ...})` | `gs_tuples(a = ...)`, which gives a named list |
 | `temporal.instants()` | `gs_datetimes()`, which gives `POSIXct` |
+| `temporal.times()` | `gs_times()`, which gives the hms package's class |
+| `temporal.durations()` | `gs_durations()`, which gives `difftime` in the units you choose |
 | | `gs_factors()`, `gs_data_frames()`, and `allow_na = TRUE` for missing values |
 
 There is no decorator. `test_that()` finds your tests, so put `hegel_test()` inside it.
