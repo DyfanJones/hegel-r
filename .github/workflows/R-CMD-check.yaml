@@ -30,6 +30,9 @@ jobs:
           # Intel macOS: CRAN builds binaries for it, and Hegel doesn't publish one
           - { os: "macos-15-intel", r: "latest" }
 
+          # Windows on ARM, as on R-universe
+          - { os: "windows-11-arm", r: "latest" }
+
           # Check latest R versions
           - { os: "ubuntu-latest", r: "latest" }
           - { os: "macOS-latest", r: "latest" }
@@ -80,7 +83,7 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
           if [ "$RUNNER_OS" = "Windows" ]; then
-            rustup target add x86_64-pc-windows-gnu
+            rustup target add ${{ matrix.config.os == 'windows-11-arm' && 'aarch64-pc-windows-gnullvm' || 'x86_64-pc-windows-gnu' }}
           fi
 
       - uses: r-lib/actions/setup-r@v2

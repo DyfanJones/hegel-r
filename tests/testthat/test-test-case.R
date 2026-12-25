@@ -146,3 +146,51 @@ test_that("a test case can't be used after it ends", {
   expect_error(kept$draw(gs_integers()), "no longer active")
   expect_output(print(kept), "hegel_test_case")
 })
+
+test_that("the largest number is written by name", {
+  largest <- .Machine$double.xmax
+  expect_identical(format_value(largest), ".Machine$double.xmax")
+  expect_identical(
+    format_value(c(a = -largest, b = NA, c = 2)),
+    "c(a = -.Machine$double.xmax, b = NA_real_, c = 2)"
+  )
+  expect_identical(
+    format_value(matrix(c(largest, 1), 1)),
+    "matrix(c(.Machine$double.xmax, 1), nrow = 1, ncol = 2)"
+  )
+})
+
+test_that("each number is compared with its own copy", {
+  largest <- .Machine$double.xmax
+  expect_true(is_close(
+    c(largest, largest, 0.1),
+    c(largest, largest, 0.1 + 1e-16)
+  ))
+  expect_false(is_close(c(largest, largest, 0.1), c(largest, largest, 0.2)))
+  expect_false(is_close(c(1, NA), c(NA, 1)))
+  expect_false(is_close(Inf, largest))
+  expect_false(is_close(c(a = 1), c(b = 1)))
+  expect_false(is_close(list(1, "a"), list(1, "b")))
+  expect_true(is_close(list(1, NULL, sum), list(1, NULL, sum)))
+})
+
+test_that("numbers that R can't read from their digits are written exactly", {
+  # As on ARM.
+  local_mocked_bindings(plain_code = function(x) {
+    if (length(x) == 1L && x == 0.1) "0.1" else "0"
+  })
+  expect_identical(format_value(0.1), "0.1")
+  expect_identical(format_value(2^-1000), "0x1p-1000")
+  expect_identical(format_value(2^-1074), "1 * 2^-1074")
+  expect_identical(format_value(-3 * 2^-1050), "-50331648 * 2^-1074")
+  expect_identical(
+    format_value(c(a = 0.1, b = 2^-1074)),
+    "c(a = 0.1, b = 1 * 2^-1074)"
+  )
+})
+
+test_that("very small and large numbers can be pasted back into R", {
+  for (x in c(2^-1074, -3 * 2^-1060, 2^-1022, 1.9e-308, 4.2e-306, 1.3e308)) {
+    expect_true(is_close(eval(parse(text = format_value(x))), x))
+  }
+})
