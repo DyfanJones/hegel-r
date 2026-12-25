@@ -9,20 +9,30 @@ shrinks it to the smallest one it can find. The generation and shrinking
 come from Hegel, a Rust engine made by the developers of Python’s
 Hypothesis.
 
-> Experimental, and not an official Hegel project. Hegel itself is in
-> beta, so expect changes.
+> A community library, not an official Hegel project. It is
+> experimental, and Hegel itself is in beta, so expect changes.
 
 ## Installation
 
-You need [Rust](https://rustup.rs) 1.86 or later. The first build takes
-a minute or two.
+From R-universe, which has ready-made builds for Windows and macOS:
+
+``` r
+
+install.packages(
+  "hegel",
+  repos = c("https://dyfanjones.r-universe.dev", "https://cloud.r-project.org")
+)
+```
+
+Or from GitHub. This needs [Rust](https://rustup.rs) 1.86 or later, and
+the first build takes a minute or two:
 
 ``` r
 
 pak::pak("DyfanJones/hegel-r")
 ```
 
-On Windows, also run `rustup target add x86_64-pc-windows-gnu`.
+To build on Windows, also run `rustup target add x86_64-pc-windows-gnu`.
 
 ## Example
 

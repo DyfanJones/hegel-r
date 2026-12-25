@@ -68,21 +68,27 @@
 <p>Property-based testing for R, built on the <a href="https://hegel.dev" class="external-link">Hegel</a> engine.</p>
 <p>Instead of picking example inputs yourself, you state something that should hold for <em>every</em> input. hegel looks for a counterexample and shrinks it to the smallest one it can find. The generation and shrinking come from Hegel, a Rust engine made by the developers of Python’s Hypothesis.</p>
 <blockquote>
-<p>Experimental, and not an official Hegel project. Hegel itself is in beta, so expect changes.</p>
+<p>A community library, not an official Hegel project. It is experimental, and Hegel itself is in beta, so expect changes.</p>
 </blockquote>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>You need <a href="https://rustup.rs" class="external-link">Rust</a> 1.86 or later. The first build takes a minute or two.</p>
+<p>From R-universe, which has ready-made builds for Windows and macOS:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span></span>
+<span>  <span class="st">"hegel"</span>,</span>
+<span>  repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"https://dyfanjones.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>Or from GitHub. This needs <a href="https://rustup.rs" class="external-link">Rust</a> 1.86 or later, and the first build takes a minute or two:</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"DyfanJones/hegel-r"</span><span class="op">)</span></span></code></pre></div>
-<p>On Windows, also run <code>rustup target add x86_64-pc-windows-gnu</code>.</p>
+<p>To build on Windows, also run <code>rustup target add x86_64-pc-windows-gnu</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
 </h2>
 <p><code>my_sort()</code> looks fine, but it loses duplicates:</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://testthat.r-lib.org" class="external-link">testthat</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dyfanjones.github.io/hegel-r/">hegel</a></span><span class="op">)</span></span>
 <span></span>
@@ -128,7 +134,7 @@
 <h2 id="data-frames">Data frames<a class="anchor" aria-label="anchor" href="#data-frames"></a>
 </h2>
 <p>Give <code><a href="reference/gs_data_frames.html">gs_data_frames()</a></code> a generator for each column:</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">orders</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/gs_data_frames.html">gs_data_frames</a></span><span class="op">(</span></span>
 <span>  id    <span class="op">=</span> <span class="fu"><a href="reference/gs_collections.html">gs_vectors</a></span><span class="op">(</span><span class="fu"><a href="reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">1000</span><span class="op">)</span>, unique <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
 <span>  group <span class="op">=</span> <span class="fu"><a href="reference/gs_dates.html">gs_factors</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"a"</span>, <span class="st">"b"</span><span class="op">)</span><span class="op">)</span>,</span>
@@ -196,6 +202,7 @@
 <h2 data-toc-skip>Dev status</h2>
 <ul class="list-unstyled">
 <li><a href="https://github.com/DyfanJones/hegel-r/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/DyfanJones/hegel-r/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a></li>
+<li><a href="https://DyfanJones.r-universe.dev/hegel" class="external-link"><img src="https://DyfanJones.r-universe.dev/hegel/badges/version" alt="R-universe version"></a></li>
 </ul>
 </div>
 
