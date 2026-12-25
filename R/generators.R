@@ -47,7 +47,11 @@ do_draw <- function(generator, tc) UseMethod("do_draw")
 
 #' @export
 do_draw.default <- function(generator, tc) {
-  invalid_argument("There is no `do_draw()` method for <", class(generator)[[1L]], ">.")
+  invalid_argument(
+    "There is no `do_draw()` method for <",
+    class(generator)[[1L]],
+    ">."
+  )
 }
 
 #' @export
@@ -72,28 +76,68 @@ label_of <- function(name) {
 # A generator of single values that C can also draw as whole vectors.
 #   flags  allow NA, NaN, infinity; exclude min, max; allow subnormal numbers
 #   attrs  attributes that turn what C makes into a factor, date and so on
-element_generator <- function(name, kind, ptype, min = 0, max = 0, allow_na = FALSE,
-                              nan = FALSE, inf = FALSE, exclude_min = FALSE,
-                              exclude_max = FALSE, subnormal = TRUE, p = 0.5, strings = NULL, attrs = NULL) {
+element_generator <- function(
+  name,
+  kind,
+  ptype,
+  min = 0,
+  max = 0,
+  allow_na = FALSE,
+  nan = FALSE,
+  inf = FALSE,
+  exclude_min = FALSE,
+  exclude_max = FALSE,
+  subnormal = TRUE,
+  p = 0.5,
+  strings = NULL,
+  attrs = NULL
+) {
   attributes(ptype) <- attrs
   new_generator(
-    "hegel_element", name = name, ptype = ptype, kind = kind, min = min, max = max,
-    flags = c(check_flag(allow_na, "allow_na"), nan, inf, exclude_min, exclude_max, subnormal),
-    p = p, strings = strings, attrs = attrs
+    "hegel_element",
+    name = name,
+    ptype = ptype,
+    kind = kind,
+    min = min,
+    max = max,
+    flags = c(
+      check_flag(allow_na, "allow_na"),
+      nan,
+      inf,
+      exclude_min,
+      exclude_max,
+      subnormal
+    ),
+    p = p,
+    strings = strings,
+    attrs = attrs
   )
 }
 
 draw_elements <- function(g, tc, size, label = NULL) {
   strings <- if (!is.null(g$strings)) string_handles(g)
   out <- or_stop(.Call(
-    C_draw_vector, tc$handle, g$kind, g$min, g$max, size, g$flags, g$p, strings, label
+    C_draw_vector,
+    tc$handle,
+    g$kind,
+    g$min,
+    g$max,
+    size,
+    g$flags,
+    g$p,
+    strings,
+    label
   ))
-  if (!is.null(g$attrs)) attributes(out) <- g$attrs
+  if (!is.null(g$attrs)) {
+    attributes(out) <- g$attrs
+  }
   out
 }
 
 #' @export
-do_draw.hegel_element <- function(generator, tc) draw_elements(generator, tc, ONE)
+do_draw.hegel_element <- function(generator, tc) {
+  draw_elements(generator, tc, ONE)
+}
 
 ONE <- c(1, 1)
 
@@ -101,7 +145,12 @@ ONE <- c(1, 1)
 row_specs <- function(columns) {
   lapply(columns, function(g) {
     list(
-      g$kind, g$min, g$max, g$flags, g$p, if (!is.null(g$strings)) string_handles(g),
+      g$kind,
+      g$min,
+      g$max,
+      g$flags,
+      g$p,
+      if (!is.null(g$strings)) string_handles(g),
       label_of(g$name)
     )
   })
@@ -110,8 +159,17 @@ row_specs <- function(columns) {
 # Draw several columns together, as a list of equally long vectors. `unique` gives
 # the columns that can't have repeated values.
 draw_rows <- function(columns, tc, size, unique, specs = NULL) {
-  if (is.null(specs)) specs <- row_specs(columns)
-  out <- or_stop(.Call(C_draw_rows, tc$handle, specs, size, unique, label_of("data_frame_row")))
+  if (is.null(specs)) {
+    specs <- row_specs(columns)
+  }
+  out <- or_stop(.Call(
+    C_draw_rows,
+    tc$handle,
+    specs,
+    size,
+    unique,
+    label_of("data_frame_row")
+  ))
   for (i in seq_along(columns)) {
     attrs <- .subset2(columns, i)$attrs
     if (!is.null(attrs)) attributes(out[[i]]) <- attrs
@@ -122,8 +180,12 @@ draw_rows <- function(columns, tc, size, unique, specs = NULL) {
 # Worked out when a generator is made, unless it has strings. Those hold pointers,
 # which don't survive the generator being saved.
 fixed_specs <- function(columns) {
-  if (!all_elements(columns)) return(NULL)
-  if (!all(vapply(columns, function(g) is.null(g$strings), NA))) return(NULL)
+  if (!all_elements(columns)) {
+    return(NULL)
+  }
+  if (!all(vapply(columns, function(g) is.null(g$strings), NA))) {
+    return(NULL)
+  }
   row_specs(columns)
 }
 
@@ -133,7 +195,18 @@ NO_FLAGS <- c(FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)
 
 # One whole number from `min` to `max`, which shrinks towards `min`.
 draw_whole <- function(tc, min, max) {
-  or_stop(.Call(C_draw_vector, tc$handle, 0L, min, max, ONE, NO_FLAGS, 0.5, NULL, NULL))
+  or_stop(.Call(
+    C_draw_vector,
+    tc$handle,
+    0L,
+    min,
+    max,
+    ONE,
+    NO_FLAGS,
+    0.5,
+    NULL,
+    NULL
+  ))
 }
 
 #' Numbers and logical values
@@ -167,32 +240,55 @@ NULL
 gs_integers <- function(min_value = NULL, max_value = NULL, allow_na = FALSE) {
   # -.Machine$integer.max - 1 is how R stores NA, so it isn't a valid integer.
   limit <- .Machine$integer.max
-  min <- if (is.null(min_value)) -limit else check_number(min_value, "min_value")
+  min <- if (is.null(min_value)) {
+    -limit
+  } else {
+    check_number(min_value, "min_value")
+  }
   max <- if (is.null(max_value)) limit else check_number(max_value, "max_value")
   if (!is_whole(min) || !is_whole(max) || min < -limit || max > limit) {
-    invalid_argument("`min_value` and `max_value` must be whole numbers that fit in an R integer.")
+    invalid_argument(
+      "`min_value` and `max_value` must be whole numbers that fit in an R integer."
+    )
   }
-  if (min > max) invalid_argument("`min_value` must not be greater than `max_value`.")
+  if (min > max) {
+    invalid_argument("`min_value` must not be greater than `max_value`.")
+  }
   element_generator("integers", 0L, integer(), min, max, allow_na = allow_na)
 }
 
 #' @rdname gs_numbers
 #' @export
-gs_doubles <- function(min_value = NULL, max_value = NULL, allow_nan = NULL, allow_infinity = NULL,
-                       allow_subnormal = TRUE, min_value_exclusive = NULL,
-                       max_value_exclusive = NULL, allow_na = FALSE) {
+gs_doubles <- function(
+  min_value = NULL,
+  max_value = NULL,
+  allow_nan = NULL,
+  allow_infinity = NULL,
+  allow_subnormal = TRUE,
+  min_value_exclusive = NULL,
+  max_value_exclusive = NULL,
+  allow_na = FALSE
+) {
   bound <- function(value, exclusive, arg, default) {
     if (!is.null(value) && !is.null(exclusive)) {
       invalid_argument("Give `", arg, "` or `", arg, "_exclusive`, not both.")
     }
-    if (!is.null(exclusive)) return(check_number(exclusive, paste0(arg, "_exclusive")))
+    if (!is.null(exclusive)) {
+      return(check_number(exclusive, paste0(arg, "_exclusive")))
+    }
     if (is.null(value)) default else check_number(value, arg)
   }
   min <- bound(min_value, min_value_exclusive, "min_value", -Inf)
   max <- bound(max_value, max_value_exclusive, "max_value", Inf)
-  if (min > max) invalid_argument("`min_value` must not be greater than `max_value`.")
-  if (is.null(allow_nan)) allow_nan <- min == -Inf && max == Inf
-  if (is.null(allow_infinity)) allow_infinity <- min == -Inf || max == Inf
+  if (min > max) {
+    invalid_argument("`min_value` must not be greater than `max_value`.")
+  }
+  if (is.null(allow_nan)) {
+    allow_nan <- min == -Inf && max == Inf
+  }
+  if (is.null(allow_infinity)) {
+    allow_infinity <- min == -Inf || max == Inf
+  }
   check_flag(allow_nan, "allow_nan")
   check_flag(allow_infinity, "allow_infinity")
   if (allow_nan && (min > -Inf || max < Inf)) {
@@ -202,9 +298,16 @@ gs_doubles <- function(min_value = NULL, max_value = NULL, allow_nan = NULL, all
     invalid_argument("`allow_infinity` can't be combined with both limits.")
   }
   element_generator(
-    "doubles", 1L, double(), min, max,
-    allow_na = allow_na, nan = allow_nan, inf = allow_infinity,
-    exclude_min = !is.null(min_value_exclusive), exclude_max = !is.null(max_value_exclusive),
+    "doubles",
+    1L,
+    double(),
+    min,
+    max,
+    allow_na = allow_na,
+    nan = allow_nan,
+    inf = allow_infinity,
+    exclude_min = !is.null(min_value_exclusive),
+    exclude_max = !is.null(max_value_exclusive),
     subnormal = check_flag(allow_subnormal, "allow_subnormal")
   )
 }
@@ -219,8 +322,16 @@ gs_booleans <- function(allow_na = FALSE) {
 #' @export
 gs_weighted_booleans <- function(p, allow_na = FALSE) {
   p <- check_number(p, "p")
-  if (p < 0 || p > 1) invalid_argument("`p` must be between 0 and 1.")
-  element_generator("weighted_booleans", 2L, logical(), allow_na = allow_na, p = p)
+  if (p < 0 || p > 1) {
+    invalid_argument("`p` must be between 0 and 1.")
+  }
+  element_generator(
+    "weighted_booleans",
+    2L,
+    logical(),
+    allow_na = allow_na,
+    p = p
+  )
 }
 
 # The engine's string generators are pointers, which don't survive saving a
@@ -241,9 +352,20 @@ string_handle <- function(strings) {
     strings$pointer <- engine_call(switch(
       args[[1L]],
       text = do.call(.Call, c(list(C_text_generator), args[-1L])),
-      regex = .Call(C_regex_generator, args[[2L]], args[[3L]], string_handle(args[[4L]])),
+      regex = .Call(
+        C_regex_generator,
+        args[[2L]],
+        args[[3L]],
+        string_handle(args[[4L]])
+      ),
       net = .Call(C_net_generator, args[[2L]], args[[3L]]),
-      lark = .Call(C_grammar_new, args[[2L]], args[[3L]], args[[4L]], string_handle(args[[5L]]))
+      lark = .Call(
+        C_grammar_new,
+        args[[2L]],
+        args[[3L]],
+        args[[4L]],
+        string_handle(args[[5L]])
+      )
     ))
   }
   strings$pointer
@@ -258,22 +380,55 @@ string_handles <- function(g) {
 }
 
 string_generator <- function(name, strings, allow_na = FALSE, latin1 = NULL) {
-  out <- element_generator(name, 3L, character(), allow_na = allow_na, strings = strings)
+  out <- element_generator(
+    name,
+    3L,
+    character(),
+    allow_na = allow_na,
+    strings = strings
+  )
   out$latin1 <- latin1
   out
 }
 
-text_strings <- function(size, codec, min_codepoint, max_codepoint, categories, exclude_categories,
-                         include_characters, exclude_characters) {
-  if (!is.null(codec)) check_string(codec, "codec")
+text_strings <- function(
+  size,
+  codec,
+  min_codepoint,
+  max_codepoint,
+  categories,
+  exclude_categories,
+  include_characters,
+  exclude_characters
+) {
+  if (!is.null(codec)) {
+    check_string(codec, "codec")
+  }
   # From codepoint 1: R strings can't contain NUL.
   codepoints <- c(
-    max(1, if (is.null(min_codepoint)) 1 else check_number(min_codepoint, "min_codepoint")),
-    if (is.null(max_codepoint)) 4294967295 else check_number(max_codepoint, "max_codepoint")
+    max(
+      1,
+      if (is.null(min_codepoint)) {
+        1
+      } else {
+        check_number(min_codepoint, "min_codepoint")
+      }
+    ),
+    if (is.null(max_codepoint)) {
+      4294967295
+    } else {
+      check_number(max_codepoint, "max_codepoint")
+    }
   )
   new_strings(
-    "text", size, codec, codepoints, categories, exclude_categories,
-    paste(include_characters, collapse = ""), paste(exclude_characters, collapse = "")
+    "text",
+    size,
+    codec,
+    codepoints,
+    categories,
+    exclude_categories,
+    paste(include_characters, collapse = ""),
+    paste(exclude_characters, collapse = "")
   )
 }
 
@@ -330,38 +485,83 @@ NULL
 
 #' @rdname gs_strings
 #' @export
-gs_text <- function(alphabet = NULL, min_size = 0, max_size = NULL, codec = NULL,
-                    min_codepoint = NULL, max_codepoint = NULL, categories = NULL,
-                    exclude_categories = NULL, include_characters = NULL,
-                    exclude_characters = NULL, encodings = "UTF-8", allow_na = FALSE) {
+gs_text <- function(
+  alphabet = NULL,
+  min_size = 0,
+  max_size = NULL,
+  codec = NULL,
+  min_codepoint = NULL,
+  max_codepoint = NULL,
+  categories = NULL,
+  exclude_categories = NULL,
+  include_characters = NULL,
+  exclude_characters = NULL,
+  encodings = "UTF-8",
+  allow_na = FALSE
+) {
   size <- check_sizes(min_size, max_size)
-  if (!is.character(encodings) || !length(encodings) || !all(encodings %in% c("UTF-8", "latin1"))) {
+  if (
+    !is.character(encodings) ||
+      !length(encodings) ||
+      !all(encodings %in% c("UTF-8", "latin1"))
+  ) {
     invalid_argument("`encodings` must be \"UTF-8\", \"latin1\" or both.")
   }
   if (!is.null(alphabet)) {
-    others <- list(codec, min_codepoint, max_codepoint, categories, exclude_categories,
-                   include_characters, exclude_characters)
+    others <- list(
+      codec,
+      min_codepoint,
+      max_codepoint,
+      categories,
+      exclude_categories,
+      include_characters,
+      exclude_characters
+    )
     if (!all(vapply(others, is.null, NA))) {
-      invalid_argument("`alphabet` can't be combined with other arguments that choose characters.")
+      invalid_argument(
+        "`alphabet` can't be combined with other arguments that choose characters."
+      )
     }
-    if (!is.character(alphabet) || anyNA(alphabet)) invalid_argument("`alphabet` must be a string.")
+    if (!is.character(alphabet) || anyNA(alphabet)) {
+      invalid_argument("`alphabet` must be a string.")
+    }
     # No categories at all, plus the characters asked for.
     categories <- character()
     include_characters <- alphabet
   }
   strings <- latin1 <- NULL
   if ("UTF-8" %in% encodings) {
-    strings <- text_strings(size, codec, min_codepoint, max_codepoint, categories,
-                            exclude_categories, include_characters, exclude_characters)
+    strings <- text_strings(
+      size,
+      codec,
+      min_codepoint,
+      max_codepoint,
+      categories,
+      exclude_categories,
+      include_characters,
+      exclude_characters
+    )
   }
   if ("latin1" %in% encodings) {
     # U+0080 to U+009F aren't used: Windows reads those bytes as other characters.
     unused <- intToUtf8(128:159)
-    latin1 <- text_strings(size, if (is.null(codec) || codec == "utf-8") "latin-1" else codec,
-                           min_codepoint, max_codepoint, categories, exclude_categories,
-                           only_latin1(include_characters), c(exclude_characters, unused))
+    latin1 <- text_strings(
+      size,
+      if (is.null(codec) || codec == "utf-8") "latin-1" else codec,
+      min_codepoint,
+      max_codepoint,
+      categories,
+      exclude_categories,
+      only_latin1(include_characters),
+      c(exclude_characters, unused)
+    )
   }
-  string_generator("text", if (is.null(strings)) FALSE else strings, allow_na, latin1)
+  string_generator(
+    "text",
+    if (is.null(strings)) FALSE else strings,
+    allow_na,
+    latin1
+  )
 }
 
 only_latin1 <- function(x) {
@@ -371,11 +571,25 @@ only_latin1 <- function(x) {
 
 #' @rdname gs_strings
 #' @export
-gs_characters <- function(codec = NULL, min_codepoint = NULL, max_codepoint = NULL,
-                          categories = NULL, exclude_categories = NULL,
-                          include_characters = NULL, exclude_characters = NULL) {
-  strings <- text_strings(c(1, 1), codec, min_codepoint, max_codepoint, categories,
-                          exclude_categories, include_characters, exclude_characters)
+gs_characters <- function(
+  codec = NULL,
+  min_codepoint = NULL,
+  max_codepoint = NULL,
+  categories = NULL,
+  exclude_categories = NULL,
+  include_characters = NULL,
+  exclude_characters = NULL
+) {
+  strings <- text_strings(
+    c(1, 1),
+    codec,
+    min_codepoint,
+    max_codepoint,
+    categories,
+    exclude_categories,
+    include_characters,
+    exclude_characters
+  )
   string_generator("characters", strings)
 }
 
@@ -386,7 +600,10 @@ gs_from_regex <- function(regex, fullmatch = TRUE, alphabet = NULL) {
   check_flag(fullmatch, "fullmatch")
   # Always given an alphabet, so that it can't include NUL.
   letters <- if (is.null(alphabet)) gs_text() else gs_text(alphabet)
-  string_generator("from_regex", new_strings("regex", regex, fullmatch, letters$strings))
+  string_generator(
+    "from_regex",
+    new_strings("regex", regex, fullmatch, letters$strings)
+  )
 }
 
 #' @rdname gs_strings
@@ -419,15 +636,26 @@ gs_domains <- function(max_length = 255) {
 #' @rdname gs_strings
 #' @export
 gs_ip_addresses <- function(v = NULL) {
-  if (is.null(v)) return(gs_one_of(gs_ip_addresses(4), gs_ip_addresses(6)))
-  if (!is_whole(v) || !v %in% c(4, 6)) invalid_argument("`v` must be 4, 6 or NULL.")
-  new_generator("hegel_ip_addresses", v = as.integer(v), name = "ip_addresses", ptype = character())
+  if (is.null(v)) {
+    return(gs_one_of(gs_ip_addresses(4), gs_ip_addresses(6)))
+  }
+  if (!is_whole(v) || !v %in% c(4, 6)) {
+    invalid_argument("`v` must be 4, 6 or NULL.")
+  }
+  new_generator(
+    "hegel_ip_addresses",
+    v = as.integer(v),
+    name = "ip_addresses",
+    ptype = character()
+  )
 }
 
 #' @export
 do_draw.hegel_ip_addresses <- function(generator, tc) {
   bytes <- or_stop(.Call(C_draw_fixed_bytes, tc$handle, generator$v, NULL))
-  if (generator$v == 4L) return(paste(as.integer(bytes), collapse = "."))
+  if (generator$v == 4L) {
+    return(paste(as.integer(bytes), collapse = "."))
+  }
   hex <- as.character(bytes)
   paste(paste0(hex[c(TRUE, FALSE)], hex[c(FALSE, TRUE)]), collapse = ":")
 }
@@ -439,8 +667,10 @@ gs_uuids <- function(version = NULL) {
     invalid_argument("`version` must be from 1 to 5, or NULL.")
   }
   new_generator(
-    "hegel_uuids", version = if (!is.null(version)) as.integer(version),
-    name = "uuids", ptype = character()
+    "hegel_uuids",
+    version = if (!is.null(version)) as.integer(version),
+    name = "uuids",
+    ptype = character()
   )
 }
 
@@ -448,7 +678,10 @@ gs_uuids <- function(version = NULL) {
 do_draw.hegel_uuids <- function(generator, tc) {
   bytes <- or_stop(.Call(C_draw_fixed_bytes, tc$handle, 0L, generator$version))
   hex <- paste(as.character(bytes), collapse = "")
-  paste(substring(hex, c(1, 9, 13, 17, 21), c(8, 12, 16, 20, 32)), collapse = "-")
+  paste(
+    substring(hex, c(1, 9, 13, 17, 21), c(8, 12, 16, 20, 32)),
+    collapse = "-"
+  )
 }
 
 #' Vectors, lists and samples
@@ -480,11 +713,19 @@ NULL
 
 #' @rdname gs_collections
 #' @export
-gs_vectors <- function(elements, min_size = 0, max_size = NULL, unique = FALSE, ptype = NULL) {
+gs_vectors <- function(
+  elements,
+  min_size = 0,
+  max_size = NULL,
+  unique = FALSE,
+  ptype = NULL
+) {
   check_generator(elements, "elements")
   size <- check_sizes(min_size, max_size)
   check_flag(unique, "unique")
-  if (is.null(ptype)) ptype <- elements$ptype
+  if (is.null(ptype)) {
+    ptype <- elements$ptype
+  }
   if (is.null(ptype) && min_size == 0) {
     invalid_argument(
       "Can't tell what an empty vector of these elements looks like. ",
@@ -492,8 +733,12 @@ gs_vectors <- function(elements, min_size = 0, max_size = NULL, unique = FALSE, 
     )
   }
   new_generator(
-    "hegel_vectors", elements = elements, size = size, unique = unique,
-    name = paste0("vectors(", elements$name, ")"), ptype = ptype
+    "hegel_vectors",
+    elements = elements,
+    size = size,
+    unique = unique,
+    name = paste0("vectors(", elements$name, ")"),
+    ptype = ptype
   )
 }
 
@@ -501,13 +746,19 @@ gs_vectors <- function(elements, min_size = 0, max_size = NULL, unique = FALSE, 
 do_draw.hegel_vectors <- function(generator, tc) {
   elements <- generator$elements
   if (inherits(elements, "hegel_element")) {
-    if (generator$unique) return(draw_rows(list(elements), tc, generator$size, 1L)[[1L]])
+    if (generator$unique) {
+      return(draw_rows(list(elements), tc, generator$size, 1L)[[1L]])
+    }
     return(draw_elements(elements, tc, generator$size))
   }
   values <- draw_collection(tc, elements, generator$size, generator$unique)
-  if (length(values) == 0L) return(generator$ptype)
+  if (length(values) == 0L) {
+    return(generator$ptype)
+  }
   if (!all(lengths(values) == 1L)) {
-    invalid_argument("`gs_vectors()` needs elements of length one. Use `gs_lists()` for others.")
+    invalid_argument(
+      "`gs_vectors()` needs elements of length one. Use `gs_lists()` for others."
+    )
   }
   do.call(c, values)
 }
@@ -519,7 +770,10 @@ gs_lists <- function(elements, min_size = 0, max_size = NULL, unique = FALSE) {
   size <- check_sizes(min_size, max_size)
   check_flag(unique, "unique")
   new_generator(
-    "hegel_lists", elements = elements, size = size, unique = unique,
+    "hegel_lists",
+    elements = elements,
+    size = size,
+    unique = unique,
     name = paste0("lists(", elements$name, ")")
   )
 }
@@ -534,7 +788,9 @@ do_draw.hegel_lists <- function(generator, tc) {
     } else {
       draw_elements(elements, tc, generator$size)
     }
-    if (is.null(elements$attrs)) return(as.list(x))
+    if (is.null(elements$attrs)) {
+      return(as.list(x))
+    }
     return(lapply(seq_along(x), function(i) x[[i]]))
   }
   draw_collection(tc, elements, generator$size, generator$unique)
@@ -560,27 +816,40 @@ draw_collection <- function(tc, elements, size, unique) {
 #' @export
 gs_tuples <- function(...) {
   gens <- list(...)
-  for (g in gens) check_generator(g, "...")
+  for (g in gens) {
+    check_generator(g, "...")
+  }
   new_generator(
-    "hegel_tuples", elements = gens, fast = length(gens) > 0L && all_elements(gens),
-    specs = fixed_specs(gens), name = "tuples"
+    "hegel_tuples",
+    elements = gens,
+    fast = length(gens) > 0L && all_elements(gens),
+    specs = fixed_specs(gens),
+    name = "tuples"
   )
 }
 
 #' @export
 do_draw.hegel_tuples <- function(generator, tc) {
   elements <- generator$elements
-  if (!generator$fast) return(lapply(elements, function(g) draw_in_span(tc, g)))
+  if (!generator$fast) {
+    return(lapply(elements, function(g) draw_in_span(tc, g)))
+  }
   out <- draw_rows(elements, tc, ONE, integer(), generator$specs)
   names(out) <- names(elements)
   out
 }
 
 check_elements <- function(x, allow_empty = TRUE) {
-  if (!is.vector(x) && !is.factor(x) && !inherits(x, c("Date", "POSIXct", "difftime"))) {
+  if (
+    !is.vector(x) &&
+      !is.factor(x) &&
+      !inherits(x, c("Date", "POSIXct", "difftime"))
+  ) {
     invalid_argument("`elements` must be a vector or list.")
   }
-  if (!allow_empty && length(x) == 0L) invalid_argument("`elements` must not be empty.")
+  if (!allow_empty && length(x) == 0L) {
+    invalid_argument("`elements` must not be empty.")
+  }
   x
 }
 
@@ -588,7 +857,11 @@ check_elements <- function(x, allow_empty = TRUE) {
 #' @export
 gs_permutations <- function(elements) {
   check_elements(elements)
-  new_generator("hegel_permutations", elements = elements, name = "permutations")
+  new_generator(
+    "hegel_permutations",
+    elements = elements,
+    name = "permutations"
+  )
 }
 
 #' @export
@@ -604,16 +877,38 @@ do_draw.hegel_permutations <- function(generator, tc) {
   generator$elements[index]
 }
 
-sample_generator <- function(name, elements, min_size, max_size, unique, sorted) {
+sample_generator <- function(
+  name,
+  elements,
+  min_size,
+  max_size,
+  unique,
+  sorted
+) {
   n <- length(check_elements(elements))
   size <- check_sizes(min_size, max_size)
   if (unique || n == 0L) {
-    if (size[[1L]] > n) invalid_argument("`min_size` is larger than the number of elements.")
+    if (size[[1L]] > n) {
+      invalid_argument("`min_size` is larger than the number of elements.")
+    }
     size[[2L]] <- min(size[[2L]], n)
   }
-  if (n == 0L) return(gs_just(elements))
-  index <- gs_vectors(gs_integers(1L, n), size[[1L]], size[[2L]], unique = unique)
-  new_generator("hegel_samples", elements = elements, index = index, sorted = sorted, name = name)
+  if (n == 0L) {
+    return(gs_just(elements))
+  }
+  index <- gs_vectors(
+    gs_integers(1L, n),
+    size[[1L]],
+    size[[2L]],
+    unique = unique
+  )
+  new_generator(
+    "hegel_samples",
+    elements = elements,
+    index = index,
+    sorted = sorted,
+    name = name
+  )
 }
 
 #' @export
@@ -625,14 +920,33 @@ do_draw.hegel_samples <- function(generator, tc) {
 #' @rdname gs_collections
 #' @export
 gs_subsequences <- function(elements, min_size = 0, max_size = NULL) {
-  sample_generator("subsequences", elements, min_size, max_size, unique = TRUE, sorted = TRUE)
+  sample_generator(
+    "subsequences",
+    elements,
+    min_size,
+    max_size,
+    unique = TRUE,
+    sorted = TRUE
+  )
 }
 
 #' @rdname gs_collections
 #' @export
-gs_samples <- function(elements, min_size = 0, max_size = NULL, replacement = TRUE) {
+gs_samples <- function(
+  elements,
+  min_size = 0,
+  max_size = NULL,
+  replacement = TRUE
+) {
   check_flag(replacement, "replacement")
-  sample_generator("samples", elements, min_size, max_size, unique = !replacement, sorted = FALSE)
+  sample_generator(
+    "samples",
+    elements,
+    min_size,
+    max_size,
+    unique = !replacement,
+    sorted = FALSE
+  )
 }
 
 #' Factors, dates and date-times
@@ -675,35 +989,59 @@ gs_factors <- function(levels, ordered = FALSE, allow_na = FALSE) {
   }
   check_flag(ordered, "ordered")
   element_generator(
-    "factors", 0L, integer(), 1, length(levels), allow_na = allow_na,
+    "factors",
+    0L,
+    integer(),
+    1,
+    length(levels),
+    allow_na = allow_na,
     attrs = list(levels = levels, class = c(if (ordered) "ordered", "factor"))
   )
 }
 
 # Turn a limit into a number, using `convert` for strings.
 check_moment <- function(x, arg, default, class, convert) {
-  if (is.null(x)) return(default)
-  if (is.character(x)) x <- tryCatch(convert(x), error = function(e) NULL)
+  if (is.null(x)) {
+    return(default)
+  }
+  if (is.character(x)) {
+    x <- tryCatch(convert(x), error = function(e) NULL)
+  }
   if (!inherits(x, class) || length(x) != 1L || is.na(x)) {
-    invalid_argument("`", arg, "` must be a single ", if (class == "Date") "date" else "date-time", ".")
+    invalid_argument(
+      "`",
+      arg,
+      "` must be a single ",
+      if (class == "Date") "date" else "date-time",
+      "."
+    )
   }
   as.double(x)
 }
 
 check_order <- function(min, max) {
-  if (min > max) invalid_argument("`min_value` must not be later than `max_value`.")
+  if (min > max) {
+    invalid_argument("`min_value` must not be later than `max_value`.")
+  }
 }
 
 #' @rdname gs_dates
 #' @export
-gs_dates <- function(min_value = NULL, max_value = NULL, weekdays = NULL, months = NULL,
-                     allow_na = FALSE) {
+gs_dates <- function(
+  min_value = NULL,
+  max_value = NULL,
+  weekdays = NULL,
+  months = NULL,
+  allow_na = FALSE
+) {
   # 0001-01-01 and 9999-12-31.
   min <- check_moment(min_value, "min_value", -719162, "Date", as.Date)
   max <- check_moment(max_value, "max_value", 2932896, "Date", as.Date)
   check_order(min, max)
   mask <- function(x, arg, n) {
-    if (is.null(x)) return(0)
+    if (is.null(x)) {
+      return(0)
+    }
     if (!is.numeric(x) || length(x) == 0L || !all(x %in% seq_len(n))) {
       invalid_argument("`", arg, "` must be numbers from 1 to ", n, ".")
     }
@@ -714,7 +1052,14 @@ gs_dates <- function(min_value = NULL, max_value = NULL, weekdays = NULL, months
   max <- floor(max)
   engine_call(.Call(C_validate_dates, min, max, masks))
   element_generator(
-    "dates", 4L, double(), min, max, allow_na = allow_na, p = masks, attrs = list(class = "Date")
+    "dates",
+    4L,
+    double(),
+    min,
+    max,
+    allow_na = allow_na,
+    p = masks,
+    attrs = list(class = "Date")
   )
 }
 
@@ -723,11 +1068,20 @@ PRECISIONS <- c(milliseconds = 2, seconds = 3, minutes = 4, hours = 5)
 
 #' @rdname gs_dates
 #' @export
-gs_datetimes <- function(min_value = NULL, max_value = NULL, tz = "UTC", precision = "seconds",
-                         allow_na = FALSE) {
+gs_datetimes <- function(
+  min_value = NULL,
+  max_value = NULL,
+  tz = "UTC",
+  precision = "seconds",
+  allow_na = FALSE
+) {
   check_string(tz, "tz")
   if (!check_string(precision, "precision") %in% names(PRECISIONS)) {
-    invalid_argument("`precision` must be one of ", paste0('"', names(PRECISIONS), '"', collapse = ", "), ".")
+    invalid_argument(
+      "`precision` must be one of ",
+      paste0('"', names(PRECISIONS), '"', collapse = ", "),
+      "."
+    )
   }
   convert <- function(x) as.POSIXct(x, tz = tz)
   min <- check_moment(min_value, "min_value", -62135596800, "POSIXct", convert)
@@ -736,7 +1090,13 @@ gs_datetimes <- function(min_value = NULL, max_value = NULL, tz = "UTC", precisi
   unit <- PRECISIONS[[precision]]
   engine_call(.Call(C_validate_timestamps, min, max, unit))
   element_generator(
-    "datetimes", 5L, double(), min, max, allow_na = allow_na, p = unit,
+    "datetimes",
+    5L,
+    double(),
+    min,
+    max,
+    allow_na = allow_na,
+    p = unit,
     attrs = list(class = c("POSIXct", "POSIXt"), tzone = tz)
   )
 }
@@ -773,8 +1133,15 @@ gs_datetimes <- function(min_value = NULL, max_value = NULL, tz = "UTC", precisi
 gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
   columns <- list(...)
   nms <- names(columns)
-  if (length(columns) == 0L || is.null(nms) || !all(nzchar(nms)) || anyDuplicated(nms)) {
-    invalid_argument("Give each column a different name, as in `gs_data_frames(x = gs_integers())`.")
+  if (
+    length(columns) == 0L ||
+      is.null(nms) ||
+      !all(nzchar(nms)) ||
+      anyDuplicated(nms)
+  ) {
+    invalid_argument(
+      "Give each column a different name, as in `gs_data_frames(x = gs_integers())`."
+    )
   }
   size <- check_sizes(min_rows, max_rows)
   unique <- rep(FALSE, length(columns))
@@ -783,7 +1150,9 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
     column <- check_generator(columns[[i]], nms[[i]])
     if (is.null(column$ptype) && size[[1L]] == 0) {
       invalid_argument(
-        "Can't tell what an empty `", nms[[i]], "` column looks like. Use ",
+        "Can't tell what an empty `",
+        nms[[i]],
+        "` column looks like. Use ",
         "`gs_vectors(..., ptype = )` for it, or set `min_rows` to 1 or more."
       )
     }
@@ -791,15 +1160,25 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
     # A whole vector says what the column's values are like. Its length is ours.
     if (inherits(column, "hegel_vectors")) {
       if (!identical(column$size, c(0, Inf))) {
-        invalid_argument("Leave out the size of the `", nms[[i]], "` column. It has one value for each row.")
+        invalid_argument(
+          "Leave out the size of the `",
+          nms[[i]],
+          "` column. It has one value for each row."
+        )
       }
       unique[[i]] <- column$unique
       columns[[i]] <- column$elements
     }
   }
   new_generator(
-    "hegel_data_frames", columns = columns, ptypes = ptypes, size = size, unique = which(unique),
-    fast = all_elements(columns), specs = fixed_specs(columns), name = "data_frames"
+    "hegel_data_frames",
+    columns = columns,
+    ptypes = ptypes,
+    size = size,
+    unique = which(unique),
+    fast = all_elements(columns),
+    specs = fixed_specs(columns),
+    name = "data_frames"
   )
 }
 
@@ -831,12 +1210,15 @@ draw_mixed_rows <- function(generator, tc) {
     or_stop(.Call(C_span_stop, tc$handle, FALSE))
     if (!all(lengths(row) == 1L)) {
       invalid_argument(
-        "The `", names(columns)[lengths(row) != 1L][[1L]], "` column must make one value for each row."
+        "The `",
+        names(columns)[lengths(row) != 1L][[1L]],
+        "` column must make one value for each row."
       )
     }
     repeated <- FALSE
     for (i in generator$unique) {
-      repeated <- repeated || any(vapply(rows, function(r) identical(r[[i]], row[[i]]), NA))
+      repeated <- repeated ||
+        any(vapply(rows, function(r) identical(r[[i]], row[[i]]), NA))
     }
     if (repeated) {
       or_stop(.Call(C_collection_reject, tc$handle, coll))
@@ -844,7 +1226,9 @@ draw_mixed_rows <- function(generator, tc) {
       rows[[length(rows) + 1L]] <- row
     }
   }
-  if (length(rows) == 0L) return(generator$ptypes)
+  if (length(rows) == 0L) {
+    return(generator$ptypes)
+  }
   lapply(seq_along(columns), function(i) do.call(c, lapply(rows, .subset2, i)))
 }
 
@@ -893,7 +1277,10 @@ NULL
 #' @export
 gs_just <- function(value) {
   new_generator(
-    "hegel_just", value = value, name = "just", ptype = if (is.atomic(value)) value[0L]
+    "hegel_just",
+    value = value,
+    name = "just",
+    ptype = if (is.atomic(value)) value[0L]
   )
 }
 
@@ -909,7 +1296,9 @@ gs_none <- function() new_generator("hegel_just", value = NULL, name = "none")
 gs_sampled_from <- function(elements) {
   check_elements(elements, allow_empty = FALSE)
   new_generator(
-    "hegel_sampled_from", elements = elements, name = "sampled_from",
+    "hegel_sampled_from",
+    elements = elements,
+    name = "sampled_from",
     ptype = if (is.atomic(elements)) elements[0L]
   )
 }
@@ -922,7 +1311,9 @@ do_draw.hegel_sampled_from <- function(generator, tc) {
 new_one_of <- function(gens, name) {
   ptypes <- unique(lapply(gens, function(g) g$ptype))
   new_generator(
-    "hegel_one_of", generators = gens, name = name,
+    "hegel_one_of",
+    generators = gens,
+    name = name,
     ptype = if (length(ptypes) == 1L) ptypes[[1L]]
   )
 }
@@ -931,8 +1322,12 @@ new_one_of <- function(gens, name) {
 #' @export
 gs_one_of <- function(...) {
   gens <- list(...)
-  if (length(gens) == 0L) invalid_argument("Give at least one generator.")
-  for (g in gens) check_generator(g, "...")
+  if (length(gens) == 0L) {
+    invalid_argument("Give at least one generator.")
+  }
+  for (g in gens) {
+    check_generator(g, "...")
+  }
   new_one_of(gens, "one_of")
 }
 
@@ -945,7 +1340,10 @@ do_draw.hegel_one_of <- function(generator, tc) {
 #' @rdname gs_combinators
 #' @export
 gs_optional <- function(generator) {
-  new_one_of(list(gs_none(), check_generator(generator, "generator")), "optional")
+  new_one_of(
+    list(gs_none(), check_generator(generator, "generator")),
+    "optional"
+  )
 }
 
 #' @rdname gs_combinators
@@ -953,12 +1351,17 @@ gs_optional <- function(generator) {
 gs_map <- function(generator, f) {
   check_generator(generator, "generator")
   new_generator(
-    "hegel_map", source = generator, f = match.fun(f), name = paste0("map(", generator$name, ")")
+    "hegel_map",
+    source = generator,
+    f = match.fun(f),
+    name = paste0("map(", generator$name, ")")
   )
 }
 
 #' @export
-do_draw.hegel_map <- function(generator, tc) generator$f(draw_in_span(tc, generator$source))
+do_draw.hegel_map <- function(generator, tc) {
+  generator$f(draw_in_span(tc, generator$source))
+}
 
 # HEGEL_FILTER_ATTEMPTS in src/hegel.h.
 FILTER_ATTEMPTS <- 3L
@@ -974,8 +1377,11 @@ gs_filter <- function(generator, predicate) {
     generator <- generator$source
   }
   new_generator(
-    "hegel_filter", source = generator, predicates = predicates,
-    name = paste0("filter(", generator$name, ")"), ptype = generator$ptype
+    "hegel_filter",
+    source = generator,
+    predicates = predicates,
+    name = paste0("filter(", generator$name, ")"),
+    ptype = generator$ptype
   )
 }
 
@@ -1000,14 +1406,19 @@ do_draw.hegel_filter <- function(generator, tc) {
 gs_flat_map <- function(generator, f) {
   check_generator(generator, "generator")
   new_generator(
-    "hegel_flat_map", source = generator, f = match.fun(f),
+    "hegel_flat_map",
+    source = generator,
+    f = match.fun(f),
     name = paste0("flat_map(", generator$name, ")")
   )
 }
 
 #' @export
 do_draw.hegel_flat_map <- function(generator, tc) {
-  draw_in_span(tc, check_generator(generator$f(draw_in_span(tc, generator$source)), "f()"))
+  draw_in_span(
+    tc,
+    check_generator(generator$f(draw_in_span(tc, generator$source)), "f()")
+  )
 }
 
 #' @rdname gs_combinators
@@ -1024,7 +1435,10 @@ do_draw.hegel_composite <- function(generator, tc) generator$fn(tc)
 #' @export
 gs_builds <- function(target, ...) {
   new_generator(
-    "hegel_builds", target = match.fun(target), arguments = gs_tuples(...), name = "builds"
+    "hegel_builds",
+    target = match.fun(target),
+    arguments = gs_tuples(...),
+    name = "builds"
   )
 }
 
@@ -1049,8 +1463,12 @@ do_draw.hegel_builds <- function(generator, tc) {
 hegel_examples <- function(generator, n = 10, seed = NULL) {
   check_generator(generator, "generator")
   settings <- hegel_settings(
-    test_cases = n, seed = seed, phases = "generate", suppress_health_check = "all",
-    verbosity = "quiet", show_statistics = FALSE
+    test_cases = n,
+    seed = seed,
+    phases = "generate",
+    suppress_health_check = "all",
+    verbosity = "quiet",
+    show_statistics = FALSE
   )
   run <- .Call(C_run_start, resolve_settings(settings), NULL)
   on.exit(.Call(C_run_free, run))

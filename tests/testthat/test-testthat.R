@@ -81,23 +81,32 @@ test_that("testthat's tools work around and inside a run", {
   expect_error(hegel_test(prop, seed = 1), "draw_1 <- 0L", fixed = TRUE)
   expect_failure(hegel_test(prop, seed = 1))
   expect_warning(
-    hegel_test(function(tc) {
-      tc$draw(gs_integers())
-      warning("careful")
-    }, seed = 1),
+    hegel_test(
+      function(tc) {
+        tc$draw(gs_integers())
+        warning("careful")
+      },
+      seed = 1
+    ),
     "careful"
   )
   # An expectation the property handles itself isn't a failure.
-  hegel_test(function(tc) {
-    tc$draw(gs_integers())
-    expect_error(stop("inner"), "inner")
-  }, seed = 1)
+  hegel_test(
+    function(tc) {
+      tc$draw(gs_integers())
+      expect_error(stop("inner"), "inner")
+    },
+    seed = 1
+  )
 })
 
 test_that("mocked bindings apply inside a run", {
   local_mocked_bindings(engine_version = function() "mocked")
-  hegel_test(function(tc) {
-    tc$draw(gs_integers())
-    expect_equal(engine_version(), "mocked")
-  }, seed = 1)
+  hegel_test(
+    function(tc) {
+      tc$draw(gs_integers())
+      expect_equal(engine_version(), "mocked")
+    },
+    seed = 1
+  )
 })

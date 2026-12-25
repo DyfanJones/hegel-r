@@ -51,14 +51,25 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
 
   add_note <- function(text) {
     if (nzchar(state$indent)) {
-      text <- paste0(state$indent, gsub("\n", paste0("\n", state$indent), text, fixed = TRUE))
+      text <- paste0(
+        state$indent,
+        gsub("\n", paste0("\n", state$indent), text, fixed = TRUE)
+      )
     }
-    if (is.null(explicit)) .Call(C_note, tc$handle, enc2utf8(text)) else explicit$note(text)
+    if (is.null(explicit)) {
+      .Call(C_note, tc$handle, enc2utf8(text))
+    } else {
+      explicit$note(text)
+    }
   }
 
   tc$draw <- function(generator, name = NULL) {
-    if (!inherits(generator, "hegel_generator")) check_generator(generator, "generator")
-    if (state$depth > 0L) return(draw_in_span(tc, generator))
+    if (!inherits(generator, "hegel_generator")) {
+      check_generator(generator, "generator")
+    }
+    if (state$depth > 0L) {
+      return(draw_in_span(tc, generator))
+    }
     draw <- if (tc$wants_output) {
       if (is.null(name)) {
         find_draw_name(state$draws, state, sys.call())
@@ -75,7 +86,9 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
     }
     if (!is.null(draw)) {
       add_note(paste0(
-        display_name(state, draw), " <- ", format_value(value),
+        display_name(state, draw),
+        " <- ",
+        format_value(value),
         if (!is.null(draw$used_for)) paste0("  # used for ", draw$used_for)
       ))
     }
@@ -83,43 +96,61 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
   }
   tc$draw_silent <- function(generator) {
     check_generator(generator, "generator")
-    if (!is.null(explicit)) invalid_argument("`draw_silent()` can't be used with explicit test cases.")
+    if (!is.null(explicit)) {
+      invalid_argument(
+        "`draw_silent()` can't be used with explicit test cases."
+      )
+    }
     draw_in_span(tc, generator)
   }
   tc$assume <- function(condition) {
-    if (!check_flag(condition, "condition")) tc$reject()
+    if (!check_flag(condition, "condition")) {
+      tc$reject()
+    }
     invisible()
   }
   tc$reject <- function() {
-    if (!is.null(explicit)) invalid_argument("Explicit test cases must not be rejected.")
+    if (!is.null(explicit)) {
+      invalid_argument("Explicit test cases must not be rejected.")
+    }
     stop(case_signal("hegel_assume_failed"))
   }
   tc$note <- function(message) {
     # Nothing to do unless this case is going to be shown.
-    if (tc$wants_output) add_note(paste(as.character(message), collapse = "\n"))
+    if (tc$wants_output) {
+      add_note(paste(as.character(message), collapse = "\n"))
+    }
     invisible()
   }
   tc$target <- function(score, label = "") {
     score <- check_number(score, "score")
     check_string(label, "label")
-    if (is.null(explicit)) .Call(C_target, tc$handle, score, label)
+    if (is.null(explicit)) {
+      .Call(C_target, tc$handle, score, label)
+    }
     invisible()
   }
   tc$event <- function(label) {
     check_string(label, "label")
-    if (is.null(explicit)) .Call(C_event, tc$handle, label, NULL)
+    if (is.null(explicit)) {
+      .Call(C_event, tc$handle, label, NULL)
+    }
     invisible()
   }
   tc$event_value <- function(label, value) {
     check_string(label, "label")
     value <- check_number(value, "value")
-    if (is.null(explicit)) .Call(C_event, tc$handle, label, value)
+    if (is.null(explicit)) {
+      .Call(C_event, tc$handle, label, value)
+    }
     invisible()
   }
 
   class(tc) <- "hegel_test_case"
   lockEnvironment(tc)
-  for (name in setdiff(ls(tc), c("handle", "wants_output"))) lockBinding(name, tc)
+  for (name in setdiff(ls(tc), c("handle", "wants_output"))) {
+    lockBinding(name, tc)
+  }
   reset_test_case(tc, draws)
   tc
 }
@@ -133,7 +164,9 @@ reset_test_case <- function(tc, draws) {
 
 # Start naming draws afresh, for the function that these draws are from.
 scope_draws <- function(tc, draws, indent = "") {
-  if (!tc$wants_output) return()
+  if (!tc$wants_output) {
+    return()
+  }
   state <- tc$state
   state$draws <- draws
   state$indent <- indent
@@ -150,9 +183,13 @@ print.hegel_test_case <- function(x, ...) {
 
 draw_in_span <- function(tc, generator) {
   label <- labels[[generator$name]]
-  if (is.null(label)) label <- label_of(generator$name)
+  if (is.null(label)) {
+    label <- label_of(generator$name)
+  }
   # For simple values, C does it all in one call.
-  if (inherits(generator, "hegel_element")) return(draw_elements(generator, tc, ONE, label))
+  if (inherits(generator, "hegel_element")) {
+    return(draw_elements(generator, tc, ONE, label))
+  }
   or_stop(.Call(C_span_start, tc$handle, label))
   value <- do_draw(generator, tc)
   or_stop(.Call(C_span_stop, tc$handle, FALSE))
@@ -168,50 +205,112 @@ format_value <- function(x) {
 }
 
 plain_code <- function(x) {
-  control <- c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17")
+  control <- c(
+    "keepNA",
+    "keepInteger",
+    "niceNames",
+    "showAttributes",
+    "digits17"
+  )
   paste(deparse(x, control = control), collapse = "\n  ")
 }
 
 readable_code <- function(x) {
-  code <- if ((is.character(x) || is.list(x)) && !is.object(x) && length(x) && !is.null(names(x)) &&
-                all(names(x) %in% "")) {
+  code <- if (
+    (is.character(x) || is.list(x)) &&
+      !is.object(x) &&
+      length(x) &&
+      !is.null(names(x)) &&
+      all(names(x) %in% "")
+  ) {
     # c() and list() can't give names that are all empty.
-    sprintf("structure(%s, names = %s)", format_value(unname(x)), plain_code(names(x)))
-  } else if (is.atomic(x) && !is.object(x) && identical(names(attributes(x)), "dim") && length(dim(x)) == 2L) {
-    sprintf("matrix(%s, nrow = %d, ncol = %d)", format_value(as.vector(x)), nrow(x), ncol(x))
-  } else if (is.character(x) && !is.object(x) && all(names(attributes(x)) %in% "names")) {
+    sprintf(
+      "structure(%s, names = %s)",
+      format_value(unname(x)),
+      plain_code(names(x))
+    )
+  } else if (
+    is.atomic(x) &&
+      !is.object(x) &&
+      identical(names(attributes(x)), "dim") &&
+      length(dim(x)) == 2L
+  ) {
+    sprintf(
+      "matrix(%s, nrow = %d, ncol = %d)",
+      format_value(as.vector(x)),
+      nrow(x),
+      ncol(x)
+    )
+  } else if (
+    is.character(x) && !is.object(x) && all(names(attributes(x)) %in% "names")
+  ) {
     text_code(x)
-  } else if (is.list(x) && !is.object(x) && length(x) && all(names(attributes(x)) %in% "names")) {
+  } else if (
+    is.list(x) &&
+      !is.object(x) &&
+      length(x) &&
+      all(names(attributes(x)) %in% "names")
+  ) {
     list_code(x)
   } else if (identical(class(x), "Date")) {
     sprintf("as.Date(%s)", plain_code(iso_date(as.POSIXlt(x))))
-  } else if (identical(class(x), c("POSIXct", "POSIXt")) && is.character(attr(x, "tzone"))) {
+  } else if (
+    identical(class(x), c("POSIXct", "POSIXt")) &&
+      is.character(attr(x, "tzone"))
+  ) {
     lt <- as.POSIXlt(x)
-    time <- sprintf("%s %02d:%02d:%02d", iso_date(lt), lt$hour, lt$min, as.integer(lt$sec))
+    time <- sprintf(
+      "%s %02d:%02d:%02d",
+      iso_date(lt),
+      lt$hour,
+      lt$min,
+      as.integer(lt$sec)
+    )
     time[is.na(x)] <- NA
-    sprintf("as.POSIXct(%s, tz = %s)", plain_code(time), plain_code(attr(x, "tzone")))
+    sprintf(
+      "as.POSIXct(%s, tz = %s)",
+      plain_code(time),
+      plain_code(attr(x, "tzone"))
+    )
   } else if (is.factor(x)) {
     sprintf(
-      "factor(%s, levels = %s%s)", plain_code(as.character(x)), plain_code(levels(x)),
+      "factor(%s, levels = %s%s)",
+      plain_code(as.character(x)),
+      plain_code(levels(x)),
       if (is.ordered(x)) ", ordered = TRUE" else ""
     )
   } else if (identical(class(x), "data.frame") && length(x) == 0L) {
-    if (nrow(x) == 0L) "data.frame()" else sprintf("data.frame(row.names = 1:%d)", nrow(x))
-  } else if (identical(class(x), "data.frame") && any(vapply(x, function(column) length(dim(column)) > 0L, NA))) {
+    if (nrow(x) == 0L) {
+      "data.frame()"
+    } else {
+      sprintf("data.frame(row.names = 1:%d)", nrow(x))
+    }
+  } else if (
+    identical(class(x), "data.frame") &&
+      any(vapply(x, function(column) length(dim(column)) > 0L, NA))
+  ) {
     # data.frame() would split up a column that is a matrix or a data frame.
     sprintf(
       "structure(%s, class = \"data.frame\", row.names = %s)",
-      list_code(as.list(x)), plain_code(attr(x, "row.names"))
+      list_code(as.list(x)),
+      plain_code(attr(x, "row.names"))
     )
   } else if (identical(class(x), "data.frame")) {
     columns <- gsub("\n", "\n  ", vapply(x, format_value, ""), fixed = TRUE)
     syntactic <- make.names(names(x)) == names(x)
     names <- ifelse(syntactic, names(x), paste0("`", names(x), "`"))
-    lines <- c(paste(names, "=", columns), if (!all(syntactic)) "check.names = FALSE")
+    lines <- c(
+      paste(names, "=", columns),
+      if (!all(syntactic)) "check.names = FALSE"
+    )
     paste0("data.frame(\n", paste0("  ", lines, collapse = ",\n"), "\n)")
   }
-  if (is.null(code)) return(NULL)
-  if (same_value(eval(parse(text = code, keep.source = FALSE), baseenv()), x)) code
+  if (is.null(code)) {
+    return(NULL)
+  }
+  if (same_value(eval(parse(text = code, keep.source = FALSE), baseenv()), x)) {
+    code
+  }
 }
 
 # as.POSIXct() can differ in how it orders its attributes.
@@ -219,7 +318,8 @@ readable_code <- function(x) {
 # On Apple silicon, R can be out by a rounding error when it reads a number with 17 digits,
 # so allow for that.
 same_value <- function(x, y) {
-  isTRUE(all.equal(x, y, tolerance = 1e-14, check.environment = FALSE)) && identical(class(x), class(y)) &&
+  isTRUE(all.equal(x, y, tolerance = 1e-14, check.environment = FALSE)) &&
+    identical(class(x), class(y)) &&
     (!is.character(x) || identical(Encoding(x), Encoding(y)))
 }
 
@@ -227,11 +327,15 @@ same_value <- function(x, y) {
 # as UTF-8, characters that look like nothing or like a space, and anything beyond
 # ASCII when R isn't running in UTF-8.
 text_code <- function(x) {
-  if (all(is.na(x) | !grepl("[^ -~]", enc2utf8(x), perl = TRUE))) return(NULL)
+  if (all(is.na(x) | !grepl("[^ -~]", enc2utf8(x), perl = TRUE))) {
+    return(NULL)
+  }
   codes <- vapply(enc2utf8(x), quote_text, "", USE.NAMES = FALSE)
   latin1 <- Encoding(x) == "latin1"
   codes[latin1] <- sprintf('iconv(%s, "UTF-8", "latin1")', codes[latin1])
-  if (length(codes) == 1L && is.null(names(x))) return(codes)
+  if (length(codes) == 1L && is.null(names(x))) {
+    return(codes)
+  }
   sprintf("c(%s)", paste0(name_codes(x), codes, collapse = ", "))
 }
 
@@ -239,35 +343,68 @@ text_code <- function(x) {
 list_code <- function(x) {
   codes <- paste0(name_codes(x), vapply(x, format_value, "", USE.NAMES = FALSE))
   one_line <- sprintf("list(%s)", paste(codes, collapse = ", "))
-  if (nchar(one_line) <= 80L && !any(grepl("\n", codes, fixed = TRUE))) return(one_line)
-  paste0("list(\n", paste0("  ", gsub("\n", "\n  ", codes, fixed = TRUE), collapse = ",\n"), "\n)")
+  if (nchar(one_line) <= 80L && !any(grepl("\n", codes, fixed = TRUE))) {
+    return(one_line)
+  }
+  paste0(
+    "list(\n",
+    paste0("  ", gsub("\n", "\n  ", codes, fixed = TRUE), collapse = ",\n"),
+    "\n)"
+  )
 }
 
 # `name = ` for each element, or nothing for one without a name.
 name_codes <- function(x) {
   nms <- names(x)
-  if (is.null(nms)) return(rep("", length(x)))
+  if (is.null(nms)) {
+    return(rep("", length(x)))
+  }
   simple <- make.names(nms) == nms & !grepl("[^ -~]", nms, perl = TRUE)
-  ifelse(nms == "", "", paste0(ifelse(simple, nms, vapply(nms, quote_text, "")), " = "))
+  ifelse(
+    nms == "",
+    "",
+    paste0(ifelse(simple, nms, vapply(nms, quote_text, "")), " = ")
+  )
 }
 
 quote_text <- function(s) {
-  if (is.na(s)) return("NA")
+  if (is.na(s)) {
+    return("NA")
+  }
   code <- utf8ToInt(s)
   chars <- strsplit(s, "", fixed = TRUE)[[1L]]
-  known <- c("\\" = "\\\\", "\"" = "\\\"", "\n" = "\\n", "\t" = "\\t", "\r" = "\\r")
-  escape <- code < 32L | code == 127L |
-    (code > 127L & (!l10n_info()[["UTF-8"]] | grepl("^[\\p{Z}\\p{C}]", chars, perl = TRUE)))
+  known <- c(
+    "\\" = "\\\\",
+    "\"" = "\\\"",
+    "\n" = "\\n",
+    "\t" = "\\t",
+    "\r" = "\\r"
+  )
+  escape <- code < 32L |
+    code == 127L |
+    (code > 127L &
+      (!l10n_info()[["UTF-8"]] | grepl("^[\\p{Z}\\p{C}]", chars, perl = TRUE)))
   # R on Windows can't read a string with both an escape and one of these as itself.
-  if (any(escape & !chars %in% names(known))) escape <- escape | code > 65535L
-  out <- ifelse(escape, sprintf(ifelse(code > 65535L, "\\U%08x", "\\u%04x"), code), chars)
+  if (any(escape & !chars %in% names(known))) {
+    escape <- escape | code > 65535L
+  }
+  out <- ifelse(
+    escape,
+    sprintf(ifelse(code > 65535L, "\\U%08x", "\\u%04x"), code),
+    chars
+  )
   simple <- chars %in% names(known)
   out[simple] <- known[chars[simple]]
   paste0("\"", paste(out, collapse = ""), "\"")
 }
 
 iso_date <- function(lt) {
-  out <- sprintf("%04d-%02d-%02d", as.integer(lt$year + 1900), as.integer(lt$mon + 1L), as.integer(lt$mday))
+  out <- sprintf(
+    "%04d-%02d-%02d",
+    as.integer(lt$year + 1900),
+    as.integer(lt$mon + 1L),
+    as.integer(lt$mday)
+  )
   out[is.na(lt)] <- NA
   out
 }
@@ -281,17 +418,25 @@ find_draws <- function(test_fn) {
   add <- function(name, call, repeatable, branch, srcref, used_for = NULL) {
     found[[length(found) + 1L]] <<- list(
       used_for = used_for,
-      name = name, call = call, repeatable = repeatable, in_loop = repeatable, branch = branch,
+      name = name,
+      call = call,
+      repeatable = repeatable,
+      in_loop = repeatable,
+      branch = branch,
       srcref = srcref
     )
   }
   is_draw <- function(e) {
-    is.call(e) && is.call(e[[1L]]) && identical(e[[1L]][[1L]], quote(`$`)) &&
+    is.call(e) &&
+      is.call(e[[1L]]) &&
+      identical(e[[1L]][[1L]], quote(`$`)) &&
       identical(e[[1L]][[3L]], quote(draw))
   }
   # `target` is the variable that the expression around `e` is assigned to.
   walk <- function(e, repeatable, branch, srcref, target = NULL) {
-    if (!is.call(e)) return()
+    if (!is.call(e)) {
+      return()
+    }
     head <- if (is.name(e[[1L]])) as.character(e[[1L]]) else ""
     if (head %in% c("<-", "=") && length(e) == 3L && is_draw(e[[3L]])) {
       name <- if (is.name(e[[2L]])) as.character(e[[2L]])
@@ -301,11 +446,26 @@ find_draws <- function(test_fn) {
     if (head %in% c("<-", "=") && length(e) == 3L && is.name(e[[2L]])) {
       return(walk(e[[3L]], repeatable, branch, srcref, as.character(e[[2L]])))
     }
-    if (is_draw(e) && !is.null(target)) add("draw", e, TRUE, branch, srcref, target)
-    if (head %in% c("{", "function")) target <- NULL
+    if (is_draw(e) && !is.null(target)) {
+      add("draw", e, TRUE, branch, srcref, target)
+    }
+    if (head %in% c("{", "function")) {
+      target <- NULL
+    }
     refs <- attr(e, "srcref")
-    repeatable <- repeatable || head %in% c("for", "while", "repeat", "function", "lapply", "sapply",
-                                            "vapply", "replicate", "Map")
+    repeatable <- repeatable ||
+      head %in%
+        c(
+          "for",
+          "while",
+          "repeat",
+          "function",
+          "lapply",
+          "sapply",
+          "vapply",
+          "replicate",
+          "Map"
+        )
     branch <- branch || head %in% c("if", "switch", "&&", "||")
     for (i in seq_along(e)) {
       # An empty argument, as in x[1, ], can't be passed on.
@@ -327,10 +487,18 @@ find_draw_name <- function(draws, state, call) {
   unnamed <- list(name = "draw", repeatable = TRUE)
   bare <- call
   attr(bare, "srcref") <- NULL
-  hits <- which(vapply(draws, function(d) identical(d$call, bare, ignore.srcref = TRUE), NA))
+  hits <- which(vapply(
+    draws,
+    function(d) identical(d$call, bare, ignore.srcref = TRUE),
+    NA
+  ))
   ref <- attr(call, "srcref")
   if (length(hits) > 1L && !is.null(ref)) {
-    same <- vapply(hits, function(i) identical(as.integer(draws[[i]]$srcref), as.integer(ref)), NA)
+    same <- vapply(
+      hits,
+      function(i) identical(as.integer(draws[[i]]$srcref), as.integer(ref)),
+      NA
+    )
     if (any(same)) hits <- hits[same]
   }
   if (length(hits) > 1L) {
@@ -340,7 +508,9 @@ find_draw_name <- function(draws, state, call) {
     left <- hits[state$used[hits] == 0L]
     hits <- if (plain && length(left)) left[[1L]] else integer()
   }
-  if (length(hits) != 1L) return(unnamed)
+  if (length(hits) != 1L) {
+    return(unnamed)
+  }
   state$used[[hits]] <- state$used[[hits]] + 1L
   draws[[hits]]
 }

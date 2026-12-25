@@ -60,16 +60,30 @@
 #' @export
 #' @examples
 #' hegel_settings(test_cases = 500, seed = 1)
-hegel_settings <- function(test_cases = NULL, seed = NULL, derandomize = NULL, database = NULL,
-                           database_key = NULL, verbosity = NULL, phases = NULL,
-                           suppress_health_check = NULL, report_multiple_failures = NULL,
-                           stop_on_first_failure = NULL, show_statistics = NULL,
-                           print_blob = NULL, nondeterminism_strictness = NULL, backend = NULL,
-                           unbounded_choices = NULL, profile = NULL) {
+hegel_settings <- function(
+  test_cases = NULL,
+  seed = NULL,
+  derandomize = NULL,
+  database = NULL,
+  database_key = NULL,
+  verbosity = NULL,
+  phases = NULL,
+  suppress_health_check = NULL,
+  report_multiple_failures = NULL,
+  stop_on_first_failure = NULL,
+  show_statistics = NULL,
+  print_blob = NULL,
+  nondeterminism_strictness = NULL,
+  backend = NULL,
+  unbounded_choices = NULL,
+  profile = NULL
+) {
   values <- mget(setdiff(names(formals()), "profile"))
   values <- values[!vapply(values, is.null, NA)]
   values <- vapply(names(values), function(n) setting_text(values[[n]], n), "")
-  if (!is.null(profile)) check_string(profile, "profile")
+  if (!is.null(profile)) {
+    check_string(profile, "profile")
+  }
   out <- list(values = values, profile = profile)
   class(out) <- "hegel_settings"
   # Check the values now, not when a test runs.
@@ -79,8 +93,14 @@ hegel_settings <- function(test_cases = NULL, seed = NULL, derandomize = NULL, d
 
 #' @export
 print.hegel_settings <- function(x, ...) {
-  cat("<hegel_settings>", if (!is.null(x$profile)) paste("profile:", x$profile), "\n")
-  if (length(x$values)) cat(paste0("  ", names(x$values), " = ", x$values), sep = "\n")
+  cat(
+    "<hegel_settings>",
+    if (!is.null(x$profile)) paste("profile:", x$profile),
+    "\n"
+  )
+  if (length(x$values)) {
+    cat(paste0("  ", names(x$values), " = ", x$values), sep = "\n")
+  }
   invisible(x)
 }
 
@@ -89,23 +109,33 @@ setting_text <- function(x, name) {
   if (anyNA(x) || !(is.logical(x) || is.numeric(x) || is.character(x))) {
     invalid_argument("`", name, "` has an invalid value.")
   }
-  if (is.logical(x)) return(tolower(as.character(check_flag(x, name))))
+  if (is.logical(x)) {
+    return(tolower(as.character(check_flag(x, name))))
+  }
   if (is.numeric(x)) {
-    if (!is_whole(x)) invalid_argument("`", name, "` must be a whole number.")
+    if (!is_whole(x)) {
+      invalid_argument("`", name, "` must be a whole number.")
+    }
     return(format(x, scientific = FALSE, digits = 22L, trim = TRUE))
   }
   paste(x, collapse = ",")
 }
 
 update_settings <- function(settings, ...) {
-  if (is.null(settings)) return(hegel_settings(...))
+  if (is.null(settings)) {
+    return(hegel_settings(...))
+  }
   if (!inherits(settings, "hegel_settings")) {
     invalid_argument("`settings` must be made with `hegel_settings()`.")
   }
-  if (...length() == 0L) return(settings)
+  if (...length() == 0L) {
+    return(settings)
+  }
   new <- hegel_settings(...)
   settings$values[names(new$values)] <- new$values
-  if (!is.null(new$profile)) settings$profile <- new$profile
+  if (!is.null(new$profile)) {
+    settings$profile <- new$profile
+  }
   settings
 }
 
@@ -118,17 +148,22 @@ resolve_settings <- function(settings) {
   if (!any(c("seed", "derandomize") %in% names(values)) && on_cran()) {
     values[["derandomize"]] <- "true"
   }
-  for (n in names(values)) engine_call(.Call(C_settings_set, handle, n, values[[n]]))
+  for (n in names(values)) {
+    engine_call(.Call(C_settings_set, handle, n, values[[n]]))
+  }
   handle
 }
 
 on_cran <- function() {
-  nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_")) && !identical(Sys.getenv("NOT_CRAN"), "true")
+  nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_")) &&
+    !identical(Sys.getenv("NOT_CRAN"), "true")
 }
 
 # Turn an error from the engine about a bad value into our own class.
 engine_call <- function(expr) {
-  tryCatch(expr, error = function(e) invalid_argument(sub("^libhegel error -?\\d+: ", "", conditionMessage(e))))
+  tryCatch(expr, error = function(e) {
+    invalid_argument(sub("^libhegel error -?\\d+: ", "", conditionMessage(e)))
+  })
 }
 
 #' Settings profiles

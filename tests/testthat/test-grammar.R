@@ -9,29 +9,48 @@ test_that("gs_from_lark() makes text that follows the grammar", {
   expect_type(x, "character")
   expect_lte(max(nchar(x)), 20)
   expect_true(all(vapply(x, function(s) is.numeric(eval(parse(text = s))), NA)))
-  for (part in c("(", "+", "-", "*")) expect_true(any(grepl(part, x, fixed = TRUE)), label = part)
+  for (part in c("(", "+", "-", "*")) {
+    expect_true(any(grepl(part, x, fixed = TRUE)), label = part)
+  }
 })
 
 test_that("it shrinks to short text", {
-  message <- failure_message(function(tc) {
-    x <- tc$draw(gs_from_lark(sums, max_size = 30))
-    stopifnot(!grepl("(", x, fixed = TRUE))
-  }, print_blob = FALSE)
+  message <- failure_message(
+    function(tc) {
+      x <- tc$draw(gs_from_lark(sums, max_size = 30))
+      stopifnot(!grepl("(", x, fixed = TRUE))
+    },
+    print_blob = FALSE
+  )
   expect_match(message, "x <- \"(0)\"", fixed = TRUE)
 })
 
 test_that("options and Lark's own grammars work", {
-  grammar <- c("%import common.INT", "%import common.WS", "%ignore WS", "list: INT (\",\" INT)*")
-  x <- unlist(sample_of(gs_from_lark(grammar, start = "list", max_size = 15), 100))
+  grammar <- c(
+    "%import common.INT",
+    "%import common.WS",
+    "%ignore WS",
+    "list: INT (\",\" INT)*"
+  )
+  x <- unlist(sample_of(
+    gs_from_lark(grammar, start = "list", max_size = 15),
+    100
+  ))
   expect_true(all(grepl("^[0-9, \t\f\r\n]+$", x)))
   expect_true(any(grepl(",", x)))
 
-  letters <- unlist(sample_of(gs_from_lark("start: /\\w+/", alphabet = "ab\u00e9", max_size = 5), 100))
+  letters <- unlist(sample_of(
+    gs_from_lark("start: /\\w+/", alphabet = "ab\u00e9", max_size = 5),
+    100
+  ))
   expect_true(all(grepl("^[ab\u00e9]+$", letters)))
   expect_identical(unique(Encoding(letters[grepl("\u00e9", letters)])), "UTF-8")
 
   # No text can hold NUL.
-  expect_length(sample_of(gs_from_lark("start: /[\\x00-\\x05]+/", max_size = 5), 50), 50)
+  expect_length(
+    sample_of(gs_from_lark("start: /[\\x00-\\x05]+/", max_size = 5), 50),
+    50
+  )
 })
 
 test_that("it works inside other generators", {
@@ -43,7 +62,9 @@ test_that("it works inside other generators", {
 })
 
 test_that("mistakes in the grammar are reported when it is made", {
-  bad <- function(pattern, ...) expect_error(gs_from_lark(...), pattern, class = "hegel_invalid_argument")
+  bad <- function(pattern, ...) {
+    expect_error(gs_from_lark(...), pattern, class = "hegel_invalid_argument")
+  }
   bad("'foo' used but not defined", "start: foo")
   bad("Unterminated string", "start: \"a")
   bad("Start rule 'start' is not defined", "a: \"b\"")

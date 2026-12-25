@@ -2,8 +2,20 @@ test_that("gs_anything() makes every kind of data", {
   x <- sample_of(gs_anything(), 1000)
   has <- function(test) any(vapply(x, test, NA))
   expect_true(has(is.null))
-  for (type in c("logical", "integer", "numeric", "character", "raw", "factor", "Date", "POSIXct",
-                 "list", "data.frame", "matrix", "function")) {
+  for (type in c(
+    "logical",
+    "integer",
+    "numeric",
+    "character",
+    "raw",
+    "factor",
+    "Date",
+    "POSIXct",
+    "list",
+    "data.frame",
+    "matrix",
+    "function"
+  )) {
     expect_true(has(function(v) inherits(v, type)), label = type)
   }
   is_vector <- function(v) is.atomic(v) && !is.null(v)
@@ -13,7 +25,9 @@ test_that("gs_anything() makes every kind of data", {
   expect_true(has(function(v) anyDuplicated(names(v)) > 0))
   expect_true(has(function(v) is.data.frame(v) && nrow(v) == 0 && ncol(v) > 0))
   expect_true(has(function(v) is.data.frame(v) && nrow(v) > 0 && ncol(v) == 0))
-  has_column <- function(test) has(function(v) is.data.frame(v) && any(vapply(v, test, NA)))
+  has_column <- function(test) {
+    has(function(v) is.data.frame(v) && any(vapply(v, test, NA)))
+  }
   expect_true(has_column(is.data.frame))
   expect_true(has_column(is.matrix))
   expect_true(has(function(v) is.character(v) && any(Encoding(v) == "latin1")))
@@ -21,35 +35,74 @@ test_that("gs_anything() makes every kind of data", {
 
 test_that("its data frames are valid", {
   frames <- Filter(is.data.frame, sample_of(gs_anything(), 500))
-  expect_true(all(vapply(frames, function(df) all(vapply(df, NROW, 1L) == nrow(df)), NA)))
-  expect_silent(for (df in frames) df[rev(seq_len(nrow(df))), , drop = FALSE])
+  expect_true(all(vapply(
+    frames,
+    function(df) all(vapply(df, NROW, 1L) == nrow(df)),
+    NA
+  )))
+  expect_silent(
+    for (df in frames) {
+      df[rev(seq_len(nrow(df))), , drop = FALSE]
+    }
+  )
 })
 
 test_that("it shrinks to something simple", {
   shrunk <- function(ok) {
-    message <- failure_message(function(tc) {
-      x <- tc$draw(gs_anything())
-      stopifnot(ok(x))
-    }, print_blob = FALSE)
+    message <- failure_message(
+      function(tc) {
+        x <- tc$draw(gs_anything())
+        stopifnot(ok(x))
+      },
+      print_blob = FALSE
+    )
     strsplit(message, "\n")[[1]][[1]]
   }
   expect_identical(shrunk(function(x) !is.null(x)), "x <- NULL")
   expect_identical(shrunk(function(x) !is.data.frame(x)), "x <- data.frame()")
-  expect_identical(shrunk(function(x) !is.matrix(x)), "x <- matrix(logical(0), nrow = 0, ncol = 0)")
+  expect_identical(
+    shrunk(function(x) !is.matrix(x)),
+    "x <- matrix(logical(0), nrow = 0, ncol = 0)"
+  )
 })
 
 test_that("values can be pasted back into R", {
-  values <- c(sample_of(gs_anything(), 1000), list(
-    list(a = 1L, "b c" = as.Date("2026-01-01"), list(NULL, "x\u0001\U{0393b7}")),
-    c(a = "\u0001\U{0393b7}", b = NA), c(a = "x"), matrix("\u0001\U{0393b7}"), matrix(list(1, 2)),
-    "\U0001f600\u0080", list("\U0001f600", "\U0001f600\n"),
-    structure(list(1, "\u0001\U{0393b7}"), names = c("", "")), list(), data.frame(row.names = 1:3)
-  ))
+  values <- c(
+    sample_of(gs_anything(), 1000),
+    list(
+      list(
+        a = 1L,
+        "b c" = as.Date("2026-01-01"),
+        list(NULL, "x\u0001\U{0393b7}")
+      ),
+      c(a = "\u0001\U{0393b7}", b = NA),
+      c(a = "x"),
+      matrix("\u0001\U{0393b7}"),
+      matrix(list(1, 2)),
+      "\U0001f600\u0080",
+      list("\U0001f600", "\U0001f600\n"),
+      structure(list(1, "\u0001\U{0393b7}"), names = c("", "")),
+      list(),
+      data.frame(row.names = 1:3)
+    )
+  )
   codes <- vapply(values, format_value, "")
-  same <- Map(function(code, value) {
-    back <- tryCatch(eval(parse(text = code, keep.source = FALSE)), error = identity)
-    isTRUE(all.equal(back, value, tolerance = 1e-14, check.environment = FALSE))
-  }, codes, values)
+  same <- Map(
+    function(code, value) {
+      back <- tryCatch(
+        eval(parse(text = code, keep.source = FALSE)),
+        error = identity
+      )
+      isTRUE(all.equal(
+        back,
+        value,
+        tolerance = 1e-14,
+        check.environment = FALSE
+      ))
+    },
+    codes,
+    values
+  )
   # On Apple silicon, R reads the largest number as Inf.
   largest <- grepl("1.7976931348623157e+308", codes, fixed = TRUE)
   expect_identical(codes[!unlist(same) & !largest], character())
@@ -69,11 +122,18 @@ test_that("lists are written with their elements in readable form", {
 test_that("data frames inside data frames are written with their columns in readable form", {
   df <- data.frame(id = 1:2)
   df$inner <- data.frame(day = as.Date("2026-01-01") + 0:1)
-  expect_identical(format_value(df), paste(
-    "structure(list(", "  id = 1:2,", "  inner = data.frame(",
-    "    day = as.Date(c(\"2026-01-01\", \"2026-01-02\"))", "  )",
-    "), class = \"data.frame\", row.names = 1:2)", sep = "\n"
-  ))
+  expect_identical(
+    format_value(df),
+    paste(
+      "structure(list(",
+      "  id = 1:2,",
+      "  inner = data.frame(",
+      "    day = as.Date(c(\"2026-01-01\", \"2026-01-02\"))",
+      "  )",
+      "), class = \"data.frame\", row.names = 1:2)",
+      sep = "\n"
+    )
+  )
   expect_identical(eval(parse(text = format_value(df))), df)
 })
 
