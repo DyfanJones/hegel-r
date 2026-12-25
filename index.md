@@ -32,7 +32,8 @@ the first build takes a minute or two:
 pak::pak("DyfanJones/hegel-r")
 ```
 
-To build on Windows, also run `rustup target add x86_64-pc-windows-gnu`.
+To build on Windows, also run `rustup target add x86_64-pc-windows-gnu`
+(or `aarch64-pc-windows-gnullvm` for R on ARM64).
 
 ## Example
 
