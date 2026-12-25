@@ -43,6 +43,14 @@ the engine parses it. There are two exceptions, both for CRAN: the database is o
 unless asked for, and inputs are fixed under `R CMD check` when `NOT_CRAN` isn't
 `true`.
 
+**Tests are named from the call stack.** The engine needs a name for each test, to find
+its saved failures and to give it inputs of its own when they are fixed. We look for
+`test_that()`, `describe()` and `it()` among the calls that led to the run, and read the
+description. The key is the file's name and that description, without the folder or a line
+number, so it is the same on every machine and survives edits above the test. Several runs
+in one test are numbered in order. Outside testthat we use the user's function, then the
+line.
+
 **Output goes through the engine.** Drawn values and notes are sent with
 `hegel_note()`, and the engine decides when to show them. We don't use its pretty
 printer yet: values are printed with `deparse()`.

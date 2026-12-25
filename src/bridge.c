@@ -140,6 +140,22 @@ SEXP C_settings_set(SEXP settings, SEXP key, SEXP value) {
   return R_NilValue;
 }
 
+/* Where the test is, for the engine's run logs. `file` groups the tests in it. */
+SEXP C_settings_set_location(SEXP settings, SEXP file, SEXP line, SEXP name) {
+  hegel_string_t path = as_hegel_string(file);
+  hegel_string_t group = path;
+  for (size_t i = 0; i < path.len; i++) {
+    if (path.data[i] == '/' || path.data[i] == '\\') {
+      group.data = path.data + i + 1;
+      group.len = path.len - i - 1;
+    }
+  }
+  check(hegel_settings_set_test_location(ctx, get_ptr(settings, "settings object"), path,
+                                         (uint32_t)Rf_asInteger(line), group,
+                                         as_hegel_string(name)));
+  return R_NilValue;
+}
+
 SEXP C_settings_get(SEXP settings) {
   hegel_settings_t *s = get_ptr(settings, "settings object");
   uint64_t test_cases = 0;
@@ -1040,6 +1056,7 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_run_start, 2),       CALLDEF(C_run_free, 1),
   CALLDEF(C_settings_new, 1),    CALLDEF(C_settings_set, 3),
   CALLDEF(C_settings_get, 1),    CALLDEF(C_register_profile, 2),
+  CALLDEF(C_settings_set_location, 4),
   CALLDEF(C_set_default_profile, 1), CALLDEF(C_take_output, 0),
   CALLDEF(C_note, 2),            CALLDEF(C_target, 3),
   CALLDEF(C_event, 3),           CALLDEF(C_label, 1),
