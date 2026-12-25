@@ -36,6 +36,10 @@
 #' @param finish A function that takes the state and cleans up, such as by closing a
 #'   connection. It runs at the end of every test case, even one that fails.
 #' @param steps The most actions in one test case.
+#' @param weights How often to pick each action compared with the others, as in
+#'   `c(add = 3)`. Actions you leave out have a weight of 1. This is a guide and not
+#'   an exact share, as Hegel also turns some actions off for part of a test case. It
+#'   makes little difference if there are only two or three actions.
 #' @inheritParams hegel_test
 #' @return `NULL`, invisibly. There is a warning if an action was skipped every time,
 #'   as it wasn't tested.
@@ -80,6 +84,7 @@ hegel_stateful <- function(
   finish = NULL,
   ...,
   steps = 50,
+  weights = NULL,
   settings = NULL,
   reproduce_failure = NULL
 ) {
@@ -98,6 +103,7 @@ hegel_stateful <- function(
     invalid_argument("`steps` must be a whole number that is at least 1.")
   }
   machine$names <- enc2utf8(names(machine$actions))
+  machine$weights <- check_weights(weights, names(machine$actions))
   ran <- new.env(parent = emptyenv())
   ran$finished <- logical(length(machine$names))
   ran$skipped <- integer(length(machine$names))
@@ -110,6 +116,30 @@ hegel_stateful <- function(
   )
   warn_if_never_run(machine$names, ran)
   invisible()
+}
+
+# One weight for each action, in the same order.
+check_weights <- function(weights, actions) {
+  out <- rep(1, length(actions))
+  if (is.null(weights)) {
+    return(out)
+  }
+  if (
+    !is.numeric(weights) ||
+      is.null(names(weights)) ||
+      anyDuplicated(names(weights)) ||
+      !all(is.finite(weights) & weights > 0)
+  ) {
+    invalid_argument(
+      "`weights` must be numbers above 0, each with the name of an action."
+    )
+  }
+  unknown <- setdiff(names(weights), actions)
+  if (length(unknown)) {
+    invalid_argument("`weights` has no action called `", unknown[[1L]], "`.")
+  }
+  out[match(names(weights), actions)] <- weights
+  out
 }
 
 as_steps <- function(x, arg) {
@@ -179,6 +209,7 @@ run_machine <- function(machine, tc, ran) {
     C_machine_new,
     tc$handle,
     machine$names,
+    machine$weights,
     machine$steps
   ))
   on.exit(.Call(C_machine_free, engine), add = TRUE)

@@ -11,6 +11,7 @@ hegel_stateful(
   finish = NULL,
   ...,
   steps = 50,
+  weights = NULL,
   settings = NULL,
   reproduce_failure = NULL
 )
@@ -32,6 +33,11 @@ connection. It runs at the end of every test case, even one that fails.}
 \code{settings}.}
 
 \item{steps}{The most actions in one test case.}
+
+\item{weights}{How often to pick each action compared with the others, as in
+\code{c(add = 3)}. Actions you leave out have a weight of 1. This is a guide and not
+an exact share, as Hegel also turns some actions off for part of a test case. It
+makes little difference if there are only two or three actions.}
 
 \item{settings}{Settings from \code{\link[=hegel_settings]{hegel_settings()}}.}
 

@@ -699,6 +699,8 @@ do_draw.hegel_uuids <- function(generator, tc) {
 #' @param min_size,max_size Shortest and longest length. `NULL` leaves the maximum
 #'   to the engine.
 #' @param unique If `TRUE`, all elements are different.
+#' @param unique_by A function that gives the part of an element that must be
+#'   different, such as `function(x) x$id`.
 #' @param ptype An empty vector of the right type, such as `character()`. Only
 #'   needed when `gs_vectors()` can't tell what an empty vector should be.
 #' @param ... Generators.
@@ -709,6 +711,11 @@ do_draw.hegel_uuids <- function(generator, tc) {
 #' hegel_examples(gs_vectors(gs_integers(0, 9), max_size = 5), 3)
 #' hegel_examples(gs_tuples(id = gs_integers(1, 9), ok = gs_booleans()), 2)
 #' hegel_examples(gs_permutations(1:5), 2)
+#'
+#' # Users can share a name, but not an ID
+#' user <- gs_tuples(id = gs_integers(1, 9), name = gs_sampled_from(c("a", "b")))
+#' users <- gs_lists(user, max_size = 3, unique_by = \(x) x$id)
+#' str(hegel_examples(users, 2))
 NULL
 
 #' @rdname gs_collections
@@ -718,11 +725,12 @@ gs_vectors <- function(
   min_size = 0,
   max_size = NULL,
   unique = FALSE,
-  ptype = NULL
+  ptype = NULL,
+  unique_by = NULL
 ) {
   check_generator(elements, "elements")
   size <- check_sizes(min_size, max_size)
-  check_flag(unique, "unique")
+  check_unique(unique, unique_by)
   if (is.null(ptype)) {
     ptype <- elements$ptype
   }
@@ -737,6 +745,7 @@ gs_vectors <- function(
     elements = elements,
     size = size,
     unique = unique,
+    unique_by = unique_by,
     name = paste0("vectors(", elements$name, ")"),
     ptype = ptype
   )
@@ -745,13 +754,13 @@ gs_vectors <- function(
 #' @export
 do_draw.hegel_vectors <- function(generator, tc) {
   elements <- generator$elements
-  if (inherits(elements, "hegel_element")) {
+  if (inherits(elements, "hegel_element") && is.null(generator$unique_by)) {
     if (generator$unique) {
       return(draw_rows(list(elements), tc, generator$size, 1L)[[1L]])
     }
     return(draw_elements(elements, tc, generator$size))
   }
-  values <- draw_collection(tc, elements, generator$size, generator$unique)
+  values <- draw_collection(generator, tc)
   if (length(values) == 0L) {
     return(generator$ptype)
   }
@@ -765,15 +774,22 @@ do_draw.hegel_vectors <- function(generator, tc) {
 
 #' @rdname gs_collections
 #' @export
-gs_lists <- function(elements, min_size = 0, max_size = NULL, unique = FALSE) {
+gs_lists <- function(
+  elements,
+  min_size = 0,
+  max_size = NULL,
+  unique = FALSE,
+  unique_by = NULL
+) {
   check_generator(elements, "elements")
   size <- check_sizes(min_size, max_size)
-  check_flag(unique, "unique")
+  check_unique(unique, unique_by)
   new_generator(
     "hegel_lists",
     elements = elements,
     size = size,
     unique = unique,
+    unique_by = unique_by,
     name = paste0("lists(", elements$name, ")")
   )
 }
@@ -781,7 +797,7 @@ gs_lists <- function(elements, min_size = 0, max_size = NULL, unique = FALSE) {
 #' @export
 do_draw.hegel_lists <- function(generator, tc) {
   elements <- generator$elements
-  if (inherits(elements, "hegel_element")) {
+  if (inherits(elements, "hegel_element") && is.null(generator$unique_by)) {
     # Draw a vector in C, then split it up.
     x <- if (generator$unique) {
       draw_rows(list(elements), tc, generator$size, 1L)[[1L]]
@@ -793,21 +809,39 @@ do_draw.hegel_lists <- function(generator, tc) {
     }
     return(lapply(seq_along(x), function(i) x[[i]]))
   }
-  draw_collection(tc, elements, generator$size, generator$unique)
+  draw_collection(generator, tc)
 }
 
-draw_collection <- function(tc, elements, size, unique) {
-  coll <- or_stop(.Call(C_collection_new, tc$handle, size))
+check_unique <- function(unique, unique_by) {
+  check_flag(unique, "unique")
+  if (is.null(unique_by)) {
+    return()
+  }
+  if (!is.function(unique_by)) {
+    invalid_argument("`unique_by` must be a function.")
+  }
+  if (unique) {
+    invalid_argument("Give `unique` or `unique_by`, not both.")
+  }
+}
+
+draw_collection <- function(generator, tc) {
+  coll <- or_stop(.Call(C_collection_new, tc$handle, generator$size))
   on.exit(.Call(C_collection_free, coll))
-  out <- list()
+  unique_by <- if (generator$unique) identity else generator$unique_by
+  out <- keys <- list()
   while (or_stop(.Call(C_collection_more, tc$handle, coll))) {
-    value <- draw_in_span(tc, elements)
-    if (unique && any(vapply(out, identical, NA, value))) {
-      or_stop(.Call(C_collection_reject, tc$handle, coll))
-    } else {
-      # list() keeps the slot when the value is NULL.
-      out[length(out) + 1L] <- list(value)
+    value <- draw_in_span(tc, generator$elements)
+    if (!is.null(unique_by)) {
+      key <- unique_by(value)
+      if (any(vapply(keys, identical, NA, key))) {
+        or_stop(.Call(C_collection_reject, tc$handle, coll))
+        next
+      }
+      keys[length(keys) + 1L] <- list(key)
     }
+    # list() keeps the slot when the value is NULL.
+    out[length(out) + 1L] <- list(value)
   }
   out
 }
@@ -949,7 +983,7 @@ gs_samples <- function(
   )
 }
 
-#' Factors, dates and date-times
+#' Factors, dates and times
 #'
 #' Each generator makes a single value. Use [gs_vectors()] for longer vectors, or
 #' [gs_data_frames()] for columns.
@@ -958,6 +992,11 @@ gs_samples <- function(
 #' of years, and moments when clocks change. Failures shrink towards the first
 #' level, or towards the start of the year 2000.
 #'
+#' `gs_times()` makes times of day, of the class that the hms package uses.
+#' `gs_durations()` makes a `difftime`, which can be negative. Code that ignores the
+#' units of a `difftime` is a common bug, so try more than one:
+#' `gs_one_of(gs_durations(units = "secs"), gs_durations(units = "days"))`.
+#'
 #' `gs_datetimes()` is much slower over a long period, as the engine looks for
 #' clock changes in every time zone. If a test is slow, set limits of a few years.
 #'
@@ -965,10 +1004,14 @@ gs_samples <- function(
 #' @param ordered If `TRUE`, make ordered factors.
 #' @param min_value,max_value Earliest and latest value: a date or date-time, or a
 #'   string that can be converted to one. Strings for `gs_datetimes()` are read in
-#'   `tz`. By default, from the year 1 to 9999.
+#'   `tz`. By default, from the year 1 to 9999. For `gs_times()`, a string such as
+#'   `"09:30"`, or a `difftime` since midnight. For `gs_durations()`, a `difftime`, or a
+#'   number in `units`.
 #' @param weekdays,months Limit dates to these weekdays (1 is Monday and 7 is
 #'   Sunday) or months (1 to 12).
 #' @param tz Time zone of the result.
+#' @param units Units of the result: `"secs"`, `"mins"`, `"hours"`, `"days"` or
+#'   `"weeks"`.
 #' @param precision `"seconds"`, `"milliseconds"`, `"minutes"` or `"hours"`. R
 #'   stores times as numbers that can't hold every fraction of a second exactly.
 #' @param allow_na If `TRUE`, `NA` can be generated.
@@ -978,6 +1021,8 @@ gs_samples <- function(
 #' hegel_examples(gs_factors(c("low", "high")), 2)
 #' hegel_examples(gs_dates("2026-01-01", "2026-12-31", weekdays = 1:5), 3)
 #' hegel_examples(gs_datetimes(tz = "Europe/London"), 3)
+#' hegel_examples(gs_times("09:00", "17:30", precision = "minutes"), 3)
+#' hegel_examples(gs_durations(0, 14, units = "days", precision = "hours"), 3)
 NULL
 
 #' @rdname gs_dates
@@ -1066,6 +1111,22 @@ gs_dates <- function(
 # hegel_precision_t in src/hegel.h.
 PRECISIONS <- c(milliseconds = 2, seconds = 3, minutes = 4, hours = 5)
 
+# In seconds.
+UNITS <- c(secs = 1, mins = 60, hours = 3600, days = 86400, weeks = 604800)
+
+check_choice <- function(x, arg, choices) {
+  if (!check_string(x, arg) %in% names(choices)) {
+    invalid_argument(
+      "`",
+      arg,
+      "` must be one of ",
+      paste0('"', names(choices), '"', collapse = ", "),
+      "."
+    )
+  }
+  choices[[x]]
+}
+
 #' @rdname gs_dates
 #' @export
 gs_datetimes <- function(
@@ -1076,18 +1137,11 @@ gs_datetimes <- function(
   allow_na = FALSE
 ) {
   check_string(tz, "tz")
-  if (!check_string(precision, "precision") %in% names(PRECISIONS)) {
-    invalid_argument(
-      "`precision` must be one of ",
-      paste0('"', names(PRECISIONS), '"', collapse = ", "),
-      "."
-    )
-  }
+  unit <- check_choice(precision, "precision", PRECISIONS)
   convert <- function(x) as.POSIXct(x, tz = tz)
   min <- check_moment(min_value, "min_value", -62135596800, "POSIXct", convert)
   max <- check_moment(max_value, "max_value", 253402300799, "POSIXct", convert)
   check_order(min, max)
-  unit <- PRECISIONS[[precision]]
   engine_call(.Call(C_validate_timestamps, min, max, unit))
   element_generator(
     "datetimes",
@@ -1101,6 +1155,104 @@ gs_datetimes <- function(
   )
 }
 
+#' @rdname gs_dates
+#' @export
+gs_times <- function(
+  min_value = NULL,
+  max_value = NULL,
+  precision = "seconds",
+  allow_na = FALSE
+) {
+  precision <- check_choice(precision, "precision", PRECISIONS)
+  min <- check_time(min_value, "min_value", 0)
+  max <- check_time(max_value, "max_value", LAST_TIME)
+  check_order(min, max)
+  engine_call(.Call(C_validate_times, min, max, precision))
+  element_generator(
+    "times",
+    6L,
+    double(),
+    min,
+    max,
+    allow_na = allow_na,
+    p = precision,
+    attrs = list(units = "secs", class = c("hms", "difftime"))
+  )
+}
+
+LAST_TIME <- 86399.999
+
+# Seconds since midnight.
+check_time <- function(x, arg, default) {
+  if (is.null(x)) {
+    return(default)
+  }
+  seconds <- NA
+  if (is.character(x) && length(x) == 1L) {
+    pattern <- "^([0-9]{1,2}):([0-9]{2})(:([0-9]{2}([.][0-9]+)?))?$"
+    parts <- regmatches(x, regexec(pattern, x))[[1L]][c(2L, 3L, 5L)]
+    parts[parts %in% ""] <- "0"
+    parts <- as.numeric(parts)
+    if (!anyNA(parts) && parts[[2L]] < 60 && parts[[3L]] < 60) {
+      seconds <- sum(parts * c(3600, 60, 1))
+    }
+  } else if (inherits(x, "difftime") && length(x) == 1L) {
+    seconds <- as.double(x, units = "secs")
+  }
+  if (is.na(seconds) || seconds < 0 || seconds > LAST_TIME) {
+    invalid_argument(
+      "`",
+      arg,
+      "` must be a single time of day, such as \"09:30\"."
+    )
+  }
+  seconds
+}
+
+#' @rdname gs_dates
+#' @export
+gs_durations <- function(
+  min_value = NULL,
+  max_value = NULL,
+  units = "secs",
+  precision = "seconds",
+  allow_na = FALSE
+) {
+  unit <- check_choice(units, "units", UNITS)
+  precision <- check_choice(precision, "precision", PRECISIONS)
+  # As in Hegel for Python, up to 999999999 days.
+  most <- 999999999 * 86400
+  seconds <- function(x, arg, default) {
+    if (is.null(x)) {
+      return(default)
+    }
+    if (inherits(x, "difftime")) {
+      x <- as.double(x, units = "secs") / unit
+    }
+    x <- check_number(x, arg) * unit
+    if (abs(x) > most) {
+      invalid_argument("`", arg, "` must be within 999999999 days of zero.")
+    }
+    x
+  }
+  min <- seconds(min_value, "min_value", -most)
+  max <- seconds(max_value, "max_value", most)
+  if (min > max) {
+    invalid_argument("`min_value` must not be longer than `max_value`.")
+  }
+  engine_call(.Call(C_validate_durations, min, max, precision))
+  element_generator(
+    "durations",
+    7L,
+    double(),
+    min,
+    max,
+    allow_na = allow_na,
+    p = c(precision, unit),
+    attrs = list(class = "difftime", units = units)
+  )
+}
+
 #' Data frames
 #'
 #' Give a generator for each column. Rows are generated one at a time, so failures
@@ -1109,7 +1261,8 @@ gs_datetimes <- function(
 #'
 #' @param ... Named generators, one for each column. Each makes one value, for one
 #'   row. For a column without repeats, such as an ID, use
-#'   `gs_vectors(..., unique = TRUE)`, and leave its size to the data frame.
+#'   `gs_vectors(..., unique = TRUE)`, or `unique_by`, and leave its size to the data
+#'   frame.
 #' @param min_rows,max_rows Fewest and most rows. `NULL` leaves the maximum to the
 #'   engine.
 #' @return A generator of base data frames. For a tibble or data.table, convert it
@@ -1144,7 +1297,8 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
     )
   }
   size <- check_sizes(min_rows, max_rows)
-  unique <- rep(FALSE, length(columns))
+  # For each column that can't have repeats, a function that gives what to compare.
+  unique_by <- vector("list", length(columns))
   ptypes <- columns
   for (i in seq_along(columns)) {
     column <- check_generator(columns[[i]], nms[[i]])
@@ -1166,7 +1320,7 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
           "` column. It has one value for each row."
         )
       }
-      unique[[i]] <- column$unique
+      unique_by[i] <- list(if (column$unique) identity else column$unique_by)
       columns[[i]] <- column$elements
     }
   }
@@ -1175,8 +1329,15 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
     columns = columns,
     ptypes = ptypes,
     size = size,
-    unique = which(unique),
-    fast = all_elements(columns),
+    unique = which(!vapply(unique_by, is.null, NA)),
+    unique_by = unique_by,
+    # C can compare whole values, but not call a function.
+    fast = all_elements(columns) &&
+      all(vapply(
+        unique_by,
+        function(f) is.null(f) || identical(f, identity),
+        NA
+      )),
     specs = fixed_specs(columns),
     name = "data_frames"
   )
@@ -1202,7 +1363,7 @@ draw_mixed_rows <- function(generator, tc) {
   columns <- generator$columns
   coll <- or_stop(.Call(C_collection_new, tc$handle, generator$size))
   on.exit(.Call(C_collection_free, coll))
-  rows <- list()
+  rows <- keys <- list()
   label <- label_of("data_frame_row")
   while (or_stop(.Call(C_collection_more, tc$handle, coll))) {
     or_stop(.Call(C_span_start, tc$handle, label))
@@ -1215,15 +1376,19 @@ draw_mixed_rows <- function(generator, tc) {
         "` column must make one value for each row."
       )
     }
-    repeated <- FALSE
-    for (i in generator$unique) {
-      repeated <- repeated ||
-        any(vapply(rows, function(r) identical(r[[i]], row[[i]]), NA))
-    }
+    key <- lapply(generator$unique, function(i) {
+      generator$unique_by[[i]](row[[i]])
+    })
+    repeated <- any(vapply(
+      keys,
+      function(k) any(as.logical(Map(identical, k, key))),
+      NA
+    ))
     if (repeated) {
       or_stop(.Call(C_collection_reject, tc$handle, coll))
     } else {
       rows[[length(rows) + 1L]] <- row
+      keys[[length(keys) + 1L]] <- key
     }
   }
   if (length(rows) == 0L) {

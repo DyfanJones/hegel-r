@@ -304,7 +304,8 @@ SEXP C_event(SEXP tc, SEXP label, SEXP value) {
 /* ---- Drawing vectors --------------------------------------------------- */
 
 typedef enum {
-  DRAW_INTEGER, DRAW_DOUBLE, DRAW_LOGICAL, DRAW_CHARACTER, DRAW_DATE, DRAW_TIMESTAMP
+  DRAW_INTEGER, DRAW_DOUBLE, DRAW_LOGICAL, DRAW_CHARACTER, DRAW_DATE, DRAW_TIMESTAMP,
+  DRAW_TIME, DRAW_DURATION
 } draw_kind_t;
 
 typedef struct {
@@ -316,7 +317,8 @@ typedef struct {
   const hegel_string_generator_t *strings;
   const hegel_string_generator_t *latin1; /* for strings in Latin-1, or NULL */
   const hegel_date_options_t *dates; /* allowed weekdays and months, or NULL */
-  uint32_t precision;                /* for timestamps */
+  uint32_t precision;                /* for timestamps, times and durations */
+  double unit;                       /* for durations, in seconds */
 } element_t;
 
 /* In place. Every character must be below U+0100, so at most two bytes. */
@@ -365,6 +367,29 @@ static hegel_timestamp_t timestamp_from_seconds(double x) {
   return out;
 }
 
+/* These are small enough that rounding to a nanosecond gives the number that was
+ * meant, such as 0.3 seconds. */
+static hegel_duration_t duration_from_seconds(double x) {
+  hegel_duration_t out;
+  double whole = trunc(x);
+  double nano = round((x - whole) * 1e9);
+  if (fabs(nano) >= 1e9) { whole += nano / 1e9; nano = 0; }
+  out.seconds = (int64_t)whole;
+  out.nanoseconds = (int32_t)nano;
+  return out;
+}
+
+/* x: seconds since midnight. */
+static hegel_time_t time_from_seconds(double x) {
+  hegel_duration_t d = duration_from_seconds(x);
+  hegel_time_t out;
+  out.hour = (uint8_t)(d.seconds / 3600);
+  out.minute = (uint8_t)(d.seconds / 60 % 60);
+  out.second = (uint8_t)(d.seconds % 60);
+  out.nanosecond = (uint32_t)d.nanoseconds;
+  return out;
+}
+
 /* masks: c(weekdays, months), where 0 means no limit. Free the result. */
 static hegel_result_t date_options(const double *masks, hegel_date_options_t **out) {
   *out = NULL;
@@ -401,6 +426,19 @@ SEXP C_validate_timestamps(SEXP min, SEXP max, SEXP precision) {
   check(hegel_validate_timestamp(ctx, timestamp_from_seconds(Rf_asReal(min)),
                                  timestamp_from_seconds(Rf_asReal(max)),
                                  (uint32_t)Rf_asReal(precision)));
+  return R_NilValue;
+}
+
+SEXP C_validate_times(SEXP min, SEXP max, SEXP precision) {
+  check(hegel_validate_time(ctx, time_from_seconds(Rf_asReal(min)),
+                            time_from_seconds(Rf_asReal(max)), (uint32_t)Rf_asReal(precision)));
+  return R_NilValue;
+}
+
+SEXP C_validate_durations(SEXP min, SEXP max, SEXP precision) {
+  check(hegel_validate_duration(ctx, duration_from_seconds(Rf_asReal(min)),
+                                duration_from_seconds(Rf_asReal(max)),
+                                (uint32_t)Rf_asReal(precision)));
   return R_NilValue;
 }
 
@@ -446,6 +484,20 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
     REAL(out)[i] = (double)v.second + v.nanosecond / 1e9;
     break;
   }
+  case DRAW_TIME: {
+    hegel_time_t v = {0, 0, 0, 0};
+    rc = hegel_generate_time(ctx, tc, time_from_seconds(e->min), time_from_seconds(e->max),
+                             e->precision, &v);
+    REAL(out)[i] = v.hour * 3600.0 + v.minute * 60.0 + v.second + v.nanosecond / 1e9;
+    break;
+  }
+  case DRAW_DURATION: {
+    hegel_duration_t v = {0, 0};
+    rc = hegel_generate_duration(ctx, tc, duration_from_seconds(e->min),
+                                 duration_from_seconds(e->max), e->precision, &v);
+    REAL(out)[i] = ((double)v.seconds + v.nanoseconds / 1e9) / e->unit;
+    break;
+  }
   case DRAW_CHARACTER: {
     /* UTF-8 is the simpler choice, so failures only shrink to Latin-1 if it
      * matters. */
@@ -478,7 +530,9 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
   case DRAW_INTEGER:   INTEGER(out)[i] = NA_INTEGER; break;
   case DRAW_DOUBLE:
   case DRAW_DATE:
-  case DRAW_TIMESTAMP: REAL(out)[i] = NA_REAL; break;
+  case DRAW_TIMESTAMP:
+  case DRAW_TIME:
+  case DRAW_DURATION:  REAL(out)[i] = NA_REAL; break;
   case DRAW_LOGICAL:   LOGICAL(out)[i] = NA_LOGICAL; break;
   case DRAW_CHARACTER: SET_STRING_ELT(out, i, NA_STRING); break;
   }
@@ -493,7 +547,8 @@ static uint64_t as_label(SEXP x) {
   return label;
 }
 
-static const SEXPTYPE kind_types[] = {INTSXP, REALSXP, LGLSXP, STRSXP, REALSXP, REALSXP};
+static const SEXPTYPE kind_types[] = {INTSXP, REALSXP, LGLSXP, STRSXP,
+                                      REALSXP, REALSXP, REALSXP, REALSXP};
 
 /* Read what to draw. Any date options are the caller's to free. */
 static hegel_result_t read_element(element_t *e, hegel_date_options_t **options, SEXP kind,
@@ -508,9 +563,10 @@ static hegel_result_t read_element(element_t *e, hegel_date_options_t **options,
   e->exclude_max = LOGICAL(flags)[4];
   e->smallest = LOGICAL(flags)[5] ? 5e-324 : DBL_MIN;
   /* `p` holds whatever else the kind needs: a probability, the weekday and month
-   * masks, or a precision. */
+   * masks, or a precision, followed by the unit for a duration. */
   e->p = REAL(p)[0];
-  e->precision = e->kind == DRAW_TIMESTAMP ? (uint32_t)REAL(p)[0] : 0;
+  e->precision = e->kind >= DRAW_TIMESTAMP ? (uint32_t)REAL(p)[0] : 0;
+  e->unit = e->kind == DRAW_DURATION ? REAL(p)[1] : 1;
   /* strings: list(UTF-8, Latin-1), either of which can be NULL. */
   e->strings = e->latin1 = NULL;
   if (e->kind == DRAW_CHARACTER) {
@@ -735,7 +791,7 @@ static void machine_finalizer(SEXP x) {
   R_ClearExternalPtr(x);
 }
 
-SEXP C_machine_new(SEXP tc, SEXP names, SEXP steps) {
+SEXP C_machine_new(SEXP tc, SEXP names, SEXP weights, SEXP steps) {
   hegel_test_case_t *t = get_ptr(tc, "test case");
   SEXP out = PROTECT(new_ptr(machine_finalizer, tc));
   machine_t *m = calloc(1, sizeof *m);
@@ -748,7 +804,8 @@ SEXP C_machine_new(SEXP tc, SEXP names, SEXP steps) {
       hegel_new_state_machine(ctx, t, 1, 1, (int64_t)Rf_asReal(steps), &m->machine);
   for (R_xlen_t i = 0; rc == HEGEL_OK && i < XLENGTH(names); i++) {
     SEXP name = PROTECT(Rf_ScalarString(STRING_ELT(names, i)));
-    rc = hegel_state_machine_add_rule(ctx, t, m->machine, as_hegel_string(name), 1.0, &group, 1);
+    rc = hegel_state_machine_add_rule(ctx, t, m->machine, as_hegel_string(name),
+                                      REAL(weights)[i], &group, 1);
     UNPROTECT(1);
   }
   if (rc == HEGEL_OK) rc = hegel_state_machine_start(ctx, t, m->machine, &workers);
@@ -1046,6 +1103,7 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_collection_reject, 2), CALLDEF(C_text_generator, 7),
   CALLDEF(C_regex_generator, 3), CALLDEF(C_net_generator, 2),
   CALLDEF(C_validate_dates, 3),  CALLDEF(C_validate_timestamps, 3),
+  CALLDEF(C_validate_times, 3),  CALLDEF(C_validate_durations, 3),
   CALLDEF(C_grammar_new, 4),     CALLDEF(C_draw_grammar, 2),
   CALLDEF(C_draw_bytes, 2),      CALLDEF(C_draw_fixed_bytes, 3),
   CALLDEF(C_next_case, 2),
@@ -1056,7 +1114,7 @@ static const R_CallMethodDef call_methods[] = {
   CALLDEF(C_recursion_new, 3),   CALLDEF(C_recursion_step, 3),
   CALLDEF(C_recursion_finish, 2), CALLDEF(C_recursion_retry, 2),
   CALLDEF(C_recursion_free, 1),
-  CALLDEF(C_machine_new, 3),     CALLDEF(C_machine_next, 4),
+  CALLDEF(C_machine_new, 4),     CALLDEF(C_machine_next, 4),
   CALLDEF(C_machine_free, 1),    CALLDEF(C_is_live, 1),
   CALLDEF(C_engine_version, 0),  {NULL, NULL, 0}
 };

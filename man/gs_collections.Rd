@@ -15,10 +15,17 @@ gs_vectors(
   min_size = 0,
   max_size = NULL,
   unique = FALSE,
-  ptype = NULL
+  ptype = NULL,
+  unique_by = NULL
 )
 
-gs_lists(elements, min_size = 0, max_size = NULL, unique = FALSE)
+gs_lists(
+  elements,
+  min_size = 0,
+  max_size = NULL,
+  unique = FALSE,
+  unique_by = NULL
+)
 
 gs_tuples(...)
 
@@ -39,6 +46,9 @@ to the engine.}
 
 \item{ptype}{An empty vector of the right type, such as \code{character()}. Only
 needed when \code{gs_vectors()} can't tell what an empty vector should be.}
+
+\item{unique_by}{A function that gives the part of an element that must be
+different, such as \code{function(x) x$id}.}
 
 \item{...}{Generators.}
 
@@ -62,4 +72,9 @@ generators to get a named list.
 hegel_examples(gs_vectors(gs_integers(0, 9), max_size = 5), 3)
 hegel_examples(gs_tuples(id = gs_integers(1, 9), ok = gs_booleans()), 2)
 hegel_examples(gs_permutations(1:5), 2)
+
+# Users can share a name, but not an ID
+user <- gs_tuples(id = gs_integers(1, 9), name = gs_sampled_from(c("a", "b")))
+users <- gs_lists(user, max_size = 3, unique_by = \(x) x$id)
+str(hegel_examples(users, 2))
 }

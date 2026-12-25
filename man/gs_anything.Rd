@@ -2,20 +2,41 @@
 % Please edit documentation in R/anything.R
 \name{gs_anything}
 \alias{gs_anything}
+\alias{gs_any_vector}
+\alias{gs_any_list}
+\alias{gs_any_data_frame}
 \title{Any R data}
 \usage{
 gs_anything()
+
+gs_any_vector(min_size = 0, max_size = 10, allow_na = TRUE)
+
+gs_any_list(min_size = 0, max_size = 4, allow_na = TRUE)
+
+gs_any_data_frame(min_rows = 0, max_rows = 5, allow_na = TRUE, nested = FALSE)
+}
+\arguments{
+\item{min_size, max_size, min_rows, max_rows}{Shortest and longest length, or fewest
+and most rows.}
+
+\item{allow_na}{If \code{TRUE}, values can be \code{NA}.}
+
+\item{nested}{If \code{TRUE}, a column can be a matrix or another data frame, as in what
+\code{jsonlite::fromJSON()} returns.}
 }
 \value{
 A generator.
 }
 \description{
-For checking that a function copes with whatever it is given. Use it when the
-rule is that bad input gives a clear error, or \code{FALSE}, instead of a confusing
-error or a wrong answer.
+\code{gs_anything()} is for checking that a function copes with whatever it is given.
+Use it when the rule is that bad input gives a clear error, or \code{FALSE}, instead of
+a confusing error or a wrong answer.
 }
 \details{
-It makes \code{NULL}, vectors of every type, matrices, factors, dates, date-times,
+\code{gs_any_vector()}, \code{gs_any_list()} and \code{gs_any_data_frame()} are for a function that
+takes one of those, but doesn't mind what is in it.
+
+\code{gs_anything()} makes \code{NULL}, vectors of every type, matrices, factors, dates, date-times, durations,
 lists, data frames and functions. They include the values that most often cause
 trouble: empty vectors, \code{NA}, \code{NaN}, infinity, names that are missing or repeated,
 text that isn't UTF-8, and data frames that have no rows or columns, or that have a
@@ -27,6 +48,7 @@ will test it more thoroughly.
 }
 \examples{
 str(hegel_examples(gs_anything(), 5))
+str(hegel_examples(gs_any_vector(), 3))
 
 # A bug: this gives an error for an empty vector, and for NA
 is_blank <- function(x) if (is.null(x) || x == "") TRUE else FALSE
