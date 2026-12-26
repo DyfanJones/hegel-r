@@ -215,6 +215,7 @@ run_machine <- function(machine, tc, ran) {
   on.exit(.Call(C_machine_free, engine), add = TRUE)
   run_checks(machine$always, state, tc, "Before any action,")
   label <- label_of("stateful_round")
+  case <- tc$state
   step <- 0L
   rejected <- FALSE
   while (
@@ -223,6 +224,8 @@ run_machine <- function(machine, tc, ran) {
   ) {
     action <- machine$actions[[i]]
     step <- step + 1L
+    case$path <- c(case$path, i)
+    repeat_failure(tc)
     if (tc$wants_output) {
       scope_draws(tc, NULL)
       tc$note(paste0("Step ", step, ": ", machine$names[[i]]))
@@ -242,13 +245,65 @@ run_machine <- function(machine, tc, ran) {
       ran$finished[[i]] <- TRUE
     }
     run_checks(machine$always, state, tc, "Then")
+    remember_pass(tc)
   }
 
+  # A failure from here on is not down to the last action.
+  case$path <- NULL
   if (!is.null(finish)) {
     finish <- NULL
     run_checks(list(machine$finish), state, tc, "Then")
   }
 }
+
+# While it looks for the smallest failure, Hegel can run the same few actions thousands of
+# times. Each failure is slow in testthat, as it records a backtrace. If the actions don't
+# draw anything, the same ones should always do the same, so once they have failed often
+# enough, give that failure again without running the last one.
+#
+# Hegel checks early on whether a failure happens every time, so wait until it has. If
+# actions that failed ever pass, stop doing this for the rest of the run. A case that will
+# be shown is always run too.
+KNOWN_AFTER <- 50L
+
+repeat_failure <- function(tc) {
+  state <- tc$state
+  if (tc$wants_output || state$drew || state$varies || !length(state$known)) {
+    return()
+  }
+  known <- state$known[[path_key(state$path)]]
+  if (!is.null(known) && known$times >= KNOWN_AFTER) {
+    signal <- case_signal("hegel_known_failure")
+    signal$result <- known$result
+    stop(signal)
+  }
+}
+
+remember_failure <- function(tc, result) {
+  state <- tc$state
+  if (state$drew || is.null(state$path)) {
+    return()
+  }
+  key <- path_key(state$path)
+  times <- state$known[[key]]$times
+  state$known[[key]] <- list(
+    times = if (is.null(times)) 1 else times + 1,
+    result = result
+  )
+}
+
+# These actions didn't fail this time.
+remember_pass <- function(tc) {
+  state <- tc$state
+  if (state$drew || state$varies || !length(state$known)) {
+    return()
+  }
+  if (!is.null(state$known[[path_key(state$path)]])) {
+    state$varies <- TRUE
+  }
+}
+
+path_key <- function(path) paste(path, collapse = " ")
 
 run_checks <- function(checks, state, tc, when) {
   for (check in checks) {
