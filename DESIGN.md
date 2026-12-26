@@ -151,6 +151,13 @@ each one kept, and each needs several calls to C.
 An unlimited `gs_datetimes()` takes about 170 µs a value inside the engine, against
 2 µs over one year, as it searches for clock changes in every time zone.
 
+**Repeated stateful failures are reused.** If the smallest failure takes seven actions or
+fewer, one of Hegel's shrinking steps runs it about 2,000 times. Hegel for Rust does the
+same. testthat records a backtrace for each failed expectation, so this took 10 seconds. If
+the actions draw nothing, the same ones should always fail in the same way, so after 50
+real failures we give the same result without running the last action. Any sign that the
+result varies turns this off. See `repeat_failure()`.
+
 ## Updating Hegel
 
 The C API is in beta, so the version is pinned exactly and the header is copied
@@ -182,3 +189,12 @@ Hegel's other frontends have these, and libhegel supports them:
 8. Run logs (`observability`)
 
 And for R itself: generators for matrices, list columns, attributes, and text that isn't valid in its encoding.
+
+## Known problems in Hegel
+
+- **It doesn't build for webR**, so R-universe's wasm job fails. In 0.53.10,
+  `antithesis.rs` uses `sys::fs` under `cfg(unix)`, but `sys::fs` is left out for wasm, and
+  Emscripten is both. Using `cfg(all(unix, not(target_family = "wasm")))` there is enough
+  for it to build and run. Nothing is needed here, so check again after each update.
+- **Shrinking a stateful test that fails at random can take minutes**, until Hegel's own
+  limit of 300 seconds.

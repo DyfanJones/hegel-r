@@ -263,3 +263,101 @@ test_that("bad weights are errors", {
     expect_error(run(bad), class = "hegel_invalid_argument")
   }
 })
+
+# The message for a failing run.
+run_failing <- function(actions, ...) {
+  tryCatch(
+    {
+      hegel_stateful(counter, actions, seed = 1, ...)
+      NULL
+    },
+    error = conditionMessage
+  )
+}
+
+test_that("a failure without draws isn't run thousands of times", {
+  failed <- finished <- 0
+  message <- run_failing(
+    list(add = function(state) {
+      state$n <- state$n + 1
+      if (state$n >= 3) {
+        failed <<- failed + 1
+        stop("too many")
+      }
+    }),
+    finish = function(state) finished <<- finished + 1
+  )
+  # Without this, it is about 2,000.
+  expect_lt(failed, 100)
+  expect_match(message, "Step 3: add\ntoo many", fixed = TRUE)
+  # The state is still cleaned up each time.
+  expect_gt(finished, 1000)
+})
+
+test_that("different failures without draws are kept apart", {
+  actions <- list(
+    add = function(state) {
+      state$n <- state$n + 1
+      if (state$n >= 3) stop("too many")
+    },
+    take = function(state) {
+      state$n <- state$n - 1
+      if (state$n <= -2) stop("too few")
+    }
+  )
+  message <- run_failing(actions, report_multiple_failures = TRUE)
+  expect_match(message, "Step 3: add\ntoo many", fixed = TRUE)
+  expect_match(message, "Step 2: take\ntoo few", fixed = TRUE)
+})
+
+test_that("failures that depend on a draw are always run", {
+  drawn <- integer()
+  message <- run_failing(list(add = function(state, tc) {
+    x <- tc$draw(gs_integers(0, 1000))
+    if (x >= 10) {
+      drawn <<- c(drawn, x)
+      stop("too big")
+    }
+  }))
+  expect_match(message, "x <- 10L", fixed = TRUE)
+  expect_gt(length(unique(drawn)), 1)
+})
+
+test_that("a failure in `finish` isn't taken for one in the last action", {
+  ends <- integer()
+  message <- run_failing(
+    list(add = add),
+    finish = function(state) {
+      ends <<- c(ends, state$n)
+      stopifnot(state$n < 1)
+    }
+  )
+  expect_match(message, "Step 1: add")
+  expect_gt(max(ends), 1)
+})
+
+test_that("Hegel still notices a failure that stops happening", {
+  ran <- 0
+  message <- run_failing(list(add = function(state) {
+    ran <<- ran + 1
+    if (ran <= 8) stop("sometimes")
+  }))
+  expect_match(message, "unconfirmed failure")
+})
+
+test_that("a failure isn't reused if the same actions have passed", {
+  tc <- new_test_case()
+  tc$wants_output <- FALSE
+  case <- tc$state
+  case$path <- c(1L, 2L)
+  for (i in 1:60) {
+    remember_failure(tc, list(status = STATUS_FAILED))
+  }
+  expect_error(repeat_failure(tc), class = "hegel_known_failure")
+  remember_pass(tc)
+  expect_null(repeat_failure(tc))
+  for (i in 1:60) {
+    remember_failure(tc, list(status = STATUS_FAILED))
+  }
+  expect_null(repeat_failure(tc))
+})
