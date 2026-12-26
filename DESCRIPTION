@@ -18,9 +18,11 @@ URL: https://dyfanjones.github.io/hegel-r/, https://github.com/DyfanJones/hegel-
 BugReports: https://github.com/DyfanJones/hegel-r/issues
 Depends: R (>= 4.1.0)
 Suggests:
+    data.table,
     hms,
     litedown,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    tibble
 VignetteBuilder: litedown
 Config/Needs/website: pkgdown, rmarkdown
 Config/testthat/edition: 3

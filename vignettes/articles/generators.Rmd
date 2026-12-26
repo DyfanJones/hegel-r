@@ -101,8 +101,39 @@ hegel_examples(orders, 2)
 Use `unique_by` when only part of a value can't repeat. `gs_lists()` has it too, so this
 makes users with different IDs: `gs_lists(user, unique_by = \(x) x$id)`.
 
+For a list column, put what goes in each row in `gs_lists()`:
+
+```{r}
+tags <- gs_lists(gs_vectors(gs_sampled_from(c("new", "sale")), max_size = 2))
+products <- gs_data_frames(id = gs_integers(1, 9), tags = tags, max_rows = 3)
+str(hegel_examples(products, 2))
+```
+
 Without `min_rows`, some data frames have no rows. Leave it out if you can, because they
-often cause bugs. For a tibble, add `|> gs_map(tibble::as_tibble)`.
+often cause bugs.
+
+## Other kinds of object
+
+If there is no generator for something, make it from one that there is, with `gs_map()`:
+
+```{r, eval = FALSE}
+# A tibble or a data.table
+gs_data_frames(x = gs_integers()) |> gs_map(tibble::as_tibble)
+gs_data_frames(x = gs_integers()) |> gs_map(data.table::as.data.table)
+
+# Vectors of the same length, for a function such as cor(x, y)
+gs_data_frames(x = gs_doubles(-10, 10), y = gs_doubles(-10, 10)) |> gs_map(as.list)
+
+# A matrix with 3 columns, and up to 5 rows
+gs_data_frames(a = gs_integers(), b = gs_integers(), c = gs_integers(), max_rows = 5) |>
+  gs_map(as.matrix)
+
+# Times in any time zone
+gs_sampled_from(OlsonNames()) |> gs_flat_map(\(tz) gs_datetimes(tz = tz))
+
+# An object of your own class
+gs_integers(1, 100) |> gs_map(\(id) structure(list(id = id), class = "user"))
+```
 
 ## Nested values
 

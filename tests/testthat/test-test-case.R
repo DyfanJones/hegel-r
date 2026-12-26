@@ -194,3 +194,38 @@ test_that("very small and large numbers can be pasted back into R", {
     expect_true(is_close(eval(parse(text = format_value(x))), x))
   }
 })
+
+# The code for `x` must make it again.
+expect_reads_back <- function(x, start) {
+  code <- format_value(x)
+  expect_true(startsWith(code, start), info = code)
+  expect_equal(eval(parse(text = code)), x)
+}
+
+test_that("a list column is written as code", {
+  x <- data.frame(id = 1:2)
+  x$tags <- list("a", c("b", "c"))
+  expect_reads_back(x, "structure(list(id = 1:2, tags = list(")
+})
+
+test_that("a tibble is written as code", {
+  skip_if_not_installed("tibble")
+  make <- tibble::tibble
+  expect_reads_back(make(id = 1:2, `a b` = list(1, "x")), "tibble::tibble(\n")
+  expect_reads_back(make(id = integer()), "tibble::tibble(\n")
+  expect_reads_back(make(.rows = 3), "tibble::tibble(.rows = 3)")
+  expect_reads_back(structure(make(id = 1), extra = 1), "structure(")
+})
+
+test_that("a data.table is written as code", {
+  skip_if_not_installed("data.table")
+  make <- data.table::data.table
+  expect_reads_back(
+    make(id = 1:2, `a b` = list(1, "x")),
+    "data.table::data.table("
+  )
+  # A key can't be given in the same way. There must be no pointer.
+  code <- format_value(make(id = 2:1, key = "id"))
+  expect_no_match(code, "pointer")
+  expect_identical(attr(eval(parse(text = code)), "sorted"), "id")
+})

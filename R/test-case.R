@@ -208,7 +208,7 @@ format_value <- function(x) {
   # Our own version for types that deparse() writes as their internals, such as
   # structure(20454, class = "Date"). It is only used if it gives the same value.
   code <- tryCatch(readable_code(x), error = function(e) NULL)
-  if (is.null(code)) plain_code(x) else code
+  if (is.null(code)) plain_code(without_pointer(x)) else code
 }
 
 plain_code <- function(x) {
@@ -325,30 +325,52 @@ readable_code <- function(x) {
     }
   } else if (
     identical(class(x), "data.frame") &&
-      any(vapply(x, function(column) length(dim(column)) > 0L, NA))
+      any(vapply(x, function(v) is.list(v) || length(dim(v)) > 0L, NA))
   ) {
-    # data.frame() would split up a column that is a matrix or a data frame.
+    # data.frame() would split up a column that is a list, a matrix or a data frame.
     sprintf(
       "structure(%s, class = \"data.frame\", row.names = %s)",
       list_code(as.list(x)),
       plain_code(attr(x, "row.names"))
     )
   } else if (identical(class(x), "data.frame")) {
-    columns <- gsub("\n", "\n  ", vapply(x, format_value, ""), fixed = TRUE)
-    syntactic <- make.names(names(x)) == names(x)
-    names <- ifelse(syntactic, names(x), paste0("`", names(x), "`"))
-    lines <- c(
-      paste(names, "=", columns),
-      if (!all(syntactic)) "check.names = FALSE"
-    )
-    paste0("data.frame(\n", paste0("  ", lines, collapse = ",\n"), "\n)")
+    columns_code("data.frame", x, check_names = TRUE)
+  } else if (identical(class(x), c("tbl_df", "tbl", "data.frame"))) {
+    # Only used if the package is installed, as this code is run to check it.
+    if (length(x)) {
+      columns_code("tibble::tibble", x)
+    } else {
+      sprintf("tibble::tibble(.rows = %d)", nrow(x))
+    }
+  } else if (identical(class(x), c("data.table", "data.frame"))) {
+    columns_code("data.table::data.table", x)
   }
   if (is.null(code)) {
     return(NULL)
   }
-  if (same_value(read_code(code), x)) {
+  if (same_value(without_pointer(read_code(code)), without_pointer(x))) {
     code
   }
+}
+
+# A call to `fn` with an argument for each column.
+columns_code <- function(fn, x, check_names = FALSE) {
+  columns <- gsub("\n", "\n  ", vapply(x, format_value, ""), fixed = TRUE)
+  syntactic <- make.names(names(x)) == names(x)
+  names <- ifelse(syntactic, names(x), paste0("`", names(x), "`"))
+  lines <- c(
+    paste(names, "=", columns),
+    if (check_names && !all(syntactic)) "check.names = FALSE"
+  )
+  paste0(fn, "(\n", paste0("  ", lines, collapse = ",\n"), "\n)")
+}
+
+# A data.table has a pointer to itself, which can't be written as code. It works without.
+without_pointer <- function(x) {
+  if (inherits(x, "data.table")) {
+    attr(x, ".internal.selfref") <- NULL
+  }
+  x
 }
 
 same_value <- function(x, y) {
