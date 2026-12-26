@@ -41,10 +41,13 @@ NULL
 #   draws                 draws found in the test's source
 #   taken, counts, used   names of draws so far. See display_name().
 #   indent                put before each line of output
+#   drew, path, known, varies   for repeated failures. See repeat_failure().
 new_test_case <- function(draws = NULL, explicit = NULL) {
   state <- new.env(parent = emptyenv())
   tc <- new.env(parent = emptyenv())
   tc$state <- state
+  state$known <- new.env(parent = emptyenv())
+  state$varies <- FALSE
   tc$handle <- NULL
   # Explicit test cases have no engine to say so.
   tc$wants_output <- !is.null(explicit)
@@ -70,6 +73,7 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
     if (state$depth > 0L) {
       return(draw_in_span(tc, generator))
     }
+    state$drew <- TRUE
     draw <- if (tc$wants_output) {
       if (is.null(name)) {
         find_draw_name(state$draws, state, sys.call())
@@ -101,6 +105,7 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
         "`draw_silent()` can't be used with explicit test cases."
       )
     }
+    state$drew <- TRUE
     draw_in_span(tc, generator)
   }
   tc$assume <- function(condition) {
@@ -158,6 +163,8 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
 reset_test_case <- function(tc, draws) {
   state <- tc$state
   state$depth <- 0L
+  state$drew <- FALSE
+  state$path <- NULL
   # Names are only used when a case is shown.
   if (tc$wants_output) scope_draws(tc, draws)
 }

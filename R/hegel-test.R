@@ -164,6 +164,7 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
       result <- runner$run(tc)
       failure <- NULL
       if (result$status == STATUS_FAILED) {
+        remember_failure(tc, result)
         message <- conditionMessage(result$condition)
         failure <- c(result$origin, one_line(message), message)
         failure[!nzchar(failure)] <- "error"
@@ -244,7 +245,9 @@ new_runner <- function(test_fn) {
     if (is.null(leave)) {
       return()
     }
-    result <- if (inherits(e, "hegel_stop_test")) {
+    result <- if (inherits(e, "hegel_known_failure")) {
+      e$result
+    } else if (inherits(e, "hegel_stop_test")) {
       list(status = STATUS_OVERRUN)
     } else if (inherits(e, "hegel_assume_failed")) {
       list(status = STATUS_INVALID)
