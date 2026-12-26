@@ -10,8 +10,9 @@
 #' * If the test needs realistic numbers, draw them. `gs_normal()`, `gs_gamma()` and
 #'   `gs_beta()` are like `rnorm()`, `rgamma()` and `rbeta()`, and can be shrunk.
 #'
-#' Hegel often uses a value again on purpose, as repeats find bugs. So to check a
-#' statistic, such as the mean of a sample, use a seed and `rnorm()`.
+#' Hegel often uses a value again on purpose, as repeats find bugs, and the most extreme
+#' values are left out. So to check a statistic, such as the mean of a sample, use a seed
+#' and `rnorm()`.
 #'
 #' Unlike [gs_doubles()], these distributions rarely give extreme values, and never `NaN`
 #' or infinity. So use `gs_doubles()` to look for bugs in general.
@@ -80,6 +81,7 @@ distribution <- function(name, signed, quantile) {
   new_generator(
     "hegel_distribution",
     digit = gs_integers(0, 15),
+    rest = gs_doubles(0, max_value_exclusive = 1),
     signed = signed,
     quantile = quantile,
     name = name,
@@ -87,25 +89,24 @@ distribution <- function(name, signed, quantile) {
   )
 }
 
-# Hegel favours the ends of a wide range, but picks evenly from one as small as this. So
-# make an even number from digits, in base 16. Eight give as many values as runif().
-digits <- 8
-digit_values <- 16^-seq_len(digits)
-
+# Hegel favours the ends of a wide range, but picks evenly from one as small as 0 to 15. So
+# two digits, in base 16, pick one of 256 equal parts, and `rest` is the place in it. More
+# digits are more even, but take many more runs to shrink: about 1200 for eight, not 100.
 #' @export
 do_draw.hegel_distribution <- function(generator, tc) {
-  x <- draw_elements(
-    generator$digit,
-    tc,
-    c(digits, digits),
-    label_of("distribution_digits")
-  )
+  part <- 16 *
+    draw_in_span(tc, generator$digit) +
+    draw_in_span(tc, generator$digit)
+  rest <- draw_in_span(tc, generator$rest)
   negative <- generator$signed && draw_in_span(tc, gs_booleans())
-  # 1 is the simplest, and 0 can't happen. For a normal value, 1 is the mean. For the
-  # others it would be 0, so stay just inside.
-  p <- 1 - sum(x * digit_values)
+  # Hegel likes to try the largest `rest`, which would make a value far too extreme. So stop
+  # short of it: a normal value is at most 4.6 standard deviations from the mean.
+  rest <- rest * (1 - 2^-10)
+  # 1 is the simplest. For a normal value, that is the mean. For the others it would be 0,
+  # so stay just inside.
+  p <- (256 - part - rest) / 256
   if (!generator$signed) {
-    p <- p - digit_values[[digits]] / 2
+    p <- p * (1 - 2^-33)
   }
   generator$quantile(p, negative)
 }

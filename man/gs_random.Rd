@@ -42,8 +42,9 @@ failure still repeats exactly.
 \code{gs_beta()} are like \code{rnorm()}, \code{rgamma()} and \code{rbeta()}, and can be shrunk.
 }
 
-Hegel often uses a value again on purpose, as repeats find bugs. So to check a
-statistic, such as the mean of a sample, use a seed and \code{rnorm()}.
+Hegel often uses a value again on purpose, as repeats find bugs, and the most extreme
+values are left out. So to check a statistic, such as the mean of a sample, use a seed
+and \code{rnorm()}.
 
 Unlike \code{\link[=gs_doubles]{gs_doubles()}}, these distributions rarely give extreme values, and never \code{NaN}
 or infinity. So use \code{gs_doubles()} to look for bugs in general.

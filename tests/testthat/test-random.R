@@ -30,6 +30,25 @@ test_that("values are close to their distribution", {
   expect_close(gs_beta(2, 5), function(x) pbeta(x, 2, 5))
 })
 
+test_that("extreme values are rare, and shrinking is quick", {
+  runs <- 0
+  largest <- 0
+  hegel_test(
+    function(tc) largest <<- max(largest, abs(tc$draw(gs_normal()))),
+    seed = 1,
+    test_cases = 1000
+  )
+  expect_lt(largest, 5)
+  expect_error(hegel_test(
+    function(tc) {
+      runs <<- runs + 1
+      stopifnot(tc$draw(gs_normal()) < 1)
+    },
+    seed = 1
+  ))
+  expect_lt(runs, 400)
+})
+
 test_that("distributions work in vectors and data frames", {
   df <- hegel_examples(gs_data_frames(x = gs_normal()), 20, seed = 1)
   expect_true(all(vapply(df, function(d) is.double(d$x), NA)))
@@ -42,12 +61,12 @@ test_that("distributions shrink towards something simple", {
   always <- function(x) TRUE
   expect_identical(smallest(gs_normal(10, 2), always), 10)
   expect_lt(smallest(gs_gamma(2), always), 1e-3)
-  expect_equal(smallest(gs_normal(), function(x) x > 1), 1, tolerance = 1e-6)
-  expect_equal(smallest(gs_normal(), function(x) x < -1), -1, tolerance = 1e-6)
+  expect_equal(smallest(gs_normal(), function(x) x > 1), 1, tolerance = 0.02)
+  expect_equal(smallest(gs_normal(), function(x) x < -1), -1, tolerance = 0.02)
   expect_equal(
     smallest(gs_beta(2, 2), function(x) x > 0.5),
     0.5,
-    tolerance = 1e-6
+    tolerance = 0.02
   )
 })
 
