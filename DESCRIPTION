@@ -20,9 +20,11 @@ Depends: R (>= 4.1.0)
 Imports:
     stats
 Suggests:
+    data.table,
     hms,
     litedown,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    tibble
 VignetteBuilder: litedown
 Config/Needs/website: pkgdown, rmarkdown
 Config/testthat/edition: 3

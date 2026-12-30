@@ -226,8 +226,46 @@ test_that("bad arguments are reported when the generator is made", {
   )
   bad(
     sample_of(gs_data_frames(x = gs_just(1:2), min_rows = 1)),
-    "one value for each row"
+    "one value for each row.*gs_lists"
   )
+  bad(
+    gs_data_frames(x = gs_lists(gs_integers(), max_size = 3)),
+    "Leave out the size"
+  )
+})
+
+test_that("gs_lists() makes a list column", {
+  tags <- gs_vectors(gs_sampled_from(c("a", "b")), max_size = 3)
+  frames <- sample_of(gs_data_frames(
+    id = gs_integers(1, 9),
+    tags = gs_lists(tags),
+    max_rows = 4
+  ))
+  expect_true(all(vapply(frames, function(x) is.list(x$tags), NA)))
+  expect_true(all(vapply(
+    frames,
+    function(x) {
+      length(x$tags) == nrow(x) && all(vapply(x$tags, is.character, NA))
+    },
+    NA
+  )))
+  expect_true(0 %in% vapply(frames, nrow, 1L))
+  sizes <- unlist(lapply(frames, function(x) lengths(x$tags)))
+  expect_setequal(sizes, 0:3)
+})
+
+test_that("a list column can be unique, and can hold NULL", {
+  frames <- sample_of(gs_data_frames(
+    x = gs_lists(gs_integers(0, 3), unique = TRUE),
+    max_rows = 4
+  ))
+  expect_false(any(vapply(frames, function(x) anyDuplicated(x$x) > 0, NA)))
+  null <- sample_of(gs_data_frames(
+    x = gs_lists(gs_just(NULL)),
+    min_rows = 2,
+    max_rows = 2
+  ))
+  expect_identical(null[[1]]$x, list(NULL, NULL))
 })
 
 test_that("a column can be unique by part of its values", {

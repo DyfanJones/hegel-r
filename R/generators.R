@@ -874,8 +874,11 @@ do_draw.hegel_tuples <- function(generator, tc) {
 }
 
 check_elements <- function(x, allow_empty = TRUE) {
+  # is.vector() is FALSE if there are attributes, as with OlsonNames().
+  plain <- (is.atomic(x) || is.list(x)) && !is.null(x) && is.null(dim(x))
   if (
     !is.vector(x) &&
+      !(plain && !is.object(x)) &&
       !is.factor(x) &&
       !inherits(x, c("Date", "POSIXct", "difftime"))
   ) {
@@ -1262,7 +1265,8 @@ gs_durations <- function(
 #' @param ... Named generators, one for each column. Each makes one value, for one
 #'   row. For a column without repeats, such as an ID, use
 #'   `gs_vectors(..., unique = TRUE)`, or `unique_by`, and leave its size to the data
-#'   frame.
+#'   frame. For a list column, use `gs_lists()` in the same way. It takes a generator
+#'   for what goes in each row.
 #' @param min_rows,max_rows Fewest and most rows. `NULL` leaves the maximum to the
 #'   engine.
 #' @return A generator of base data frames. For a tibble or data.table, convert it
@@ -1277,6 +1281,11 @@ gs_durations <- function(
 #'   max_rows = 5
 #' )
 #' hegel_examples(orders, 2)
+#'
+#' # Each row of `tags` has a character vector
+#' tags <- gs_lists(gs_vectors(gs_sampled_from(c("new", "sale")), max_size = 2))
+#' posts <- gs_data_frames(id = gs_integers(1, 9), tags = tags, max_rows = 3)
+#' str(hegel_examples(posts, 2))
 #'
 #' # A bug: the total is NA if any value is missing
 #' try(hegel_test(function(tc) {
@@ -1300,19 +1309,24 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
   # For each column that can't have repeats, a function that gives what to compare.
   unique_by <- vector("list", length(columns))
   ptypes <- columns
+  is_list <- vapply(columns, inherits, NA, "hegel_lists")
   for (i in seq_along(columns)) {
     column <- check_generator(columns[[i]], nms[[i]])
+    if (is_list[[i]]) {
+      column$ptype <- list()
+    }
     if (is.null(column$ptype) && size[[1L]] == 0) {
       invalid_argument(
         "Can't tell what an empty `",
         nms[[i]],
         "` column looks like. Use ",
-        "`gs_vectors(..., ptype = )` for it, or set `min_rows` to 1 or more."
+        "`gs_vectors(..., ptype = )` for it, `gs_lists()` for a list column, or set ",
+        "`min_rows` to 1 or more."
       )
     }
     ptypes[i] <- list(column$ptype)
-    # A whole vector says what the column's values are like. Its length is ours.
-    if (inherits(column, "hegel_vectors")) {
+    # A whole vector or list says what the column's values are like. Its length is ours.
+    if (is_list[[i]] || inherits(column, "hegel_vectors")) {
       if (!identical(column$size, c(0, Inf))) {
         invalid_argument(
           "Leave out the size of the `",
@@ -1331,8 +1345,10 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
     size = size,
     unique = which(!vapply(unique_by, is.null, NA)),
     unique_by = unique_by,
-    # C can compare whole values, but not call a function.
+    is_list = is_list,
+    # C can compare whole values, but not call a function or make a list.
     fast = all_elements(columns) &&
+      !any(is_list) &&
       all(vapply(
         unique_by,
         function(f) is.null(f) || identical(f, identity),
@@ -1369,11 +1385,13 @@ draw_mixed_rows <- function(generator, tc) {
     or_stop(.Call(C_span_start, tc$handle, label))
     row <- lapply(columns, function(g) draw_in_span(tc, g))
     or_stop(.Call(C_span_stop, tc$handle, FALSE))
-    if (!all(lengths(row) == 1L)) {
+    wrong <- lengths(row) != 1L & !generator$is_list
+    if (any(wrong)) {
       invalid_argument(
         "The `",
-        names(columns)[lengths(row) != 1L][[1L]],
-        "` column must make one value for each row."
+        names(columns)[wrong][[1L]],
+        "` column must make one value for each row. For a list column, put its ",
+        "generator in `gs_lists()`."
       )
     }
     key <- lapply(generator$unique, function(i) {
@@ -1394,7 +1412,10 @@ draw_mixed_rows <- function(generator, tc) {
   if (length(rows) == 0L) {
     return(generator$ptypes)
   }
-  lapply(seq_along(columns), function(i) do.call(c, lapply(rows, .subset2, i)))
+  lapply(seq_along(columns), function(i) {
+    values <- lapply(rows, .subset2, i)
+    if (generator$is_list[[i]]) values else do.call(c, values)
+  })
 }
 
 #' Choose and combine generators

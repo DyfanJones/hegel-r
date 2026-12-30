@@ -405,3 +405,11 @@ test_that("elements can be unique by part of them", {
   expect_error(gs_lists(user, unique = TRUE, unique_by = identity), "not both")
   expect_error(gs_vectors(gs_integers(), unique_by = 1), "must be a function")
 })
+
+test_that("elements can have attributes", {
+  zones <- structure(c("UTC", "Asia/Tokyo"), Version = "2025b")
+  x <- unlist(hegel_examples(gs_sampled_from(zones), 20, seed = 1))
+  expect_setequal(x, c("UTC", "Asia/Tokyo"))
+  expect_error(gs_sampled_from(matrix(1:4, 2)), "vector or list")
+  expect_error(gs_sampled_from(NULL), "vector or list")
+})
