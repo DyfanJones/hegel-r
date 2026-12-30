@@ -91,20 +91,19 @@ distribution <- function(name, signed, quantile) {
 
 # Hegel favours the ends of a wide range, but picks evenly from one as small as 0 to 15. So
 # two digits, in base 16, pick one of 256 equal parts, and `rest` is the place in it. More
-# digits are more even, but take many more runs to shrink: about 1200 for eight, not 100.
+# digits would be more even, but slower to shrink.
 #' @export
 do_draw.hegel_distribution <- function(generator, tc) {
-  part <- 16 *
-    draw_in_span(tc, generator$digit) +
-    draw_in_span(tc, generator$digit)
+  first <- draw_in_span(tc, generator$digit)
+  second <- draw_in_span(tc, generator$digit)
   rest <- draw_in_span(tc, generator$rest)
   negative <- generator$signed && draw_in_span(tc, gs_booleans())
-  # Hegel likes to try the largest `rest`, which would make a value far too extreme. So stop
-  # short of it: a normal value is at most 4.6 standard deviations from the mean.
+  # Hegel often tries the largest `rest`, which would give a very extreme value. So stop
+  # short: a normal value is at most 4.6 standard deviations from the mean.
   rest <- rest * (1 - 2^-10)
-  # 1 is the simplest. For a normal value, that is the mean. For the others it would be 0,
-  # so stay just inside.
-  p <- (256 - part - rest) / 256
+  # The simplest is 1. That is the mean of a normal value, but the others would be 0, so
+  # stay just inside.
+  p <- (256 - 16 * first - second - rest) / 256
   if (!generator$signed) {
     p <- p * (1 - 2^-33)
   }

@@ -29,21 +29,22 @@ NULL
 gs_integers <- function(min_value = NULL, max_value = NULL, allow_na = FALSE) {
   # -.Machine$integer.max - 1 is how R stores NA, so it isn't a valid integer.
   limit <- .Machine$integer.max
-  min <- if (is.null(min_value)) {
-    -limit
-  } else {
-    check_number(min_value, "min_value")
-  }
-  max <- if (is.null(max_value)) limit else check_number(max_value, "max_value")
+  min <- number_or(min_value, "min_value", -limit)
+  max <- number_or(max_value, "max_value", limit)
   if (!is_whole(min) || !is_whole(max) || min < -limit || max > limit) {
     invalid_argument(
       "`min_value` and `max_value` must be whole numbers that fit in an R integer."
     )
   }
-  if (min > max) {
-    invalid_argument("`min_value` must not be greater than `max_value`.")
-  }
-  element_generator("integers", 0L, integer(), min, max, allow_na = allow_na)
+  check_order(min, max)
+  element_generator(
+    "integers",
+    "integer",
+    integer(),
+    min,
+    max,
+    allow_na = allow_na
+  )
 }
 
 #' @rdname gs_numbers
@@ -65,13 +66,11 @@ gs_doubles <- function(
     if (!is.null(exclusive)) {
       return(check_number(exclusive, paste0(arg, "_exclusive")))
     }
-    if (is.null(value)) default else check_number(value, arg)
+    number_or(value, arg, default)
   }
   min <- bound(min_value, min_value_exclusive, "min_value", -Inf)
   max <- bound(max_value, max_value_exclusive, "max_value", Inf)
-  if (min > max) {
-    invalid_argument("`min_value` must not be greater than `max_value`.")
-  }
+  check_order(min, max)
   if (is.null(allow_nan)) {
     allow_nan <- min == -Inf && max == Inf
   }
@@ -88,7 +87,7 @@ gs_doubles <- function(
   }
   element_generator(
     "doubles",
-    1L,
+    "double",
     double(),
     min,
     max,
@@ -104,7 +103,7 @@ gs_doubles <- function(
 #' @rdname gs_numbers
 #' @export
 gs_booleans <- function(allow_na = FALSE) {
-  element_generator("booleans", 2L, logical(), allow_na = allow_na)
+  element_generator("booleans", "logical", logical(), allow_na = allow_na)
 }
 
 #' @rdname gs_numbers
@@ -116,7 +115,7 @@ gs_weighted_booleans <- function(p, allow_na = FALSE) {
   }
   element_generator(
     "weighted_booleans",
-    2L,
+    "logical",
     logical(),
     allow_na = allow_na,
     p = p

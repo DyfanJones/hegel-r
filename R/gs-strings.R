@@ -1,10 +1,9 @@
-# The engine's string generators are pointers, which don't survive saving a
-# generator or storing one in a package. So a generator keeps the call that makes
-# its pointer, and makes it again if it's gone.
-new_strings <- function(...) {
+# One of the engine's string generators, or a grammar. These are pointers, which are lost
+# when a generator is saved, or stored in a package. So keep `make`, a function that gives
+# the pointer, and call it again if need be.
+new_strings <- function(make) {
   out <- new.env(parent = emptyenv())
-  out$args <- list(...)
-  out$pointer <- NULL
+  out$make <- make
   # Report bad arguments now, not when a test runs.
   string_handle(out)
   out
@@ -12,47 +11,31 @@ new_strings <- function(...) {
 
 string_handle <- function(strings) {
   if (!.Call(C_is_live, strings$pointer)) {
-    args <- strings$args
-    strings$pointer <- engine_call(switch(
-      args[[1L]],
-      text = do.call(.Call, c(list(C_text_generator), args[-1L])),
-      regex = .Call(
-        C_regex_generator,
-        args[[2L]],
-        args[[3L]],
-        string_handle(args[[4L]])
-      ),
-      net = .Call(C_net_generator, args[[2L]], args[[3L]]),
-      lark = .Call(
-        C_grammar_new,
-        args[[2L]],
-        args[[3L]],
-        args[[4L]],
-        string_handle(args[[5L]])
-      )
-    ))
+    strings$pointer <- engine_call(strings$make())
   }
   strings$pointer
 }
 
-# For UTF-8 and Latin-1. FALSE is for an encoding that isn't wanted.
-string_handles <- function(g) {
-  list(
-    if (is.environment(g$strings)) string_handle(g$strings),
-    if (!is.null(g$latin1)) string_handle(g$latin1)
+# Give either encoding, or both to choose between them for each string.
+string_generator <- function(
+  name,
+  utf8 = NULL,
+  latin1 = NULL,
+  allow_na = FALSE
+) {
+  element_generator(
+    name,
+    "character",
+    character(),
+    allow_na = allow_na,
+    strings = list(utf8, latin1)
   )
 }
 
-string_generator <- function(name, strings, allow_na = FALSE, latin1 = NULL) {
-  out <- element_generator(
-    name,
-    3L,
-    character(),
-    allow_na = allow_na,
-    strings = strings
-  )
-  out$latin1 <- latin1
-  out
+string_handles <- function(g) {
+  if (!is.null(g$strings)) {
+    lapply(g$strings, function(x) if (!is.null(x)) string_handle(x))
+  }
 }
 
 text_strings <- function(
@@ -68,32 +51,31 @@ text_strings <- function(
   if (!is.null(codec)) {
     check_string(codec, "codec")
   }
-  # From codepoint 1: R strings can't contain NUL.
   codepoints <- c(
-    max(
-      1,
-      if (is.null(min_codepoint)) {
-        1
-      } else {
-        check_number(min_codepoint, "min_codepoint")
-      }
-    ),
-    if (is.null(max_codepoint)) {
-      4294967295
-    } else {
-      check_number(max_codepoint, "max_codepoint")
-    }
+    # R strings can't contain NUL.
+    max(1, number_or(min_codepoint, "min_codepoint", 1)),
+    number_or(max_codepoint, "max_codepoint", 4294967295)
   )
-  new_strings(
-    "text",
-    size,
-    codec,
-    codepoints,
-    categories,
-    exclude_categories,
-    paste(include_characters, collapse = ""),
-    paste(exclude_characters, collapse = "")
-  )
+  include <- paste(include_characters, collapse = "")
+  exclude <- paste(exclude_characters, collapse = "")
+  new_strings(function() {
+    .Call(
+      C_text_generator,
+      size,
+      codec,
+      codepoints,
+      categories,
+      exclude_categories,
+      include,
+      exclude
+    )
+  })
+}
+
+# The characters that a pattern can use. Never NULL, as the engine would then allow NUL.
+alphabet_strings <- function(alphabet) {
+  text <- if (is.null(alphabet)) gs_text() else gs_text(alphabet)
+  text$strings[[1L]]
 }
 
 #' Strings and raw vectors
@@ -164,11 +146,7 @@ gs_text <- function(
   allow_na = FALSE
 ) {
   size <- check_sizes(min_size, max_size)
-  if (
-    !is.character(encodings) ||
-      !length(encodings) ||
-      !all(encodings %in% c("UTF-8", "latin1"))
-  ) {
+  if (!is_text(encodings) || !all(encodings %in% c("UTF-8", "latin1"))) {
     invalid_argument("`encodings` must be \"UTF-8\", \"latin1\" or both.")
   }
   if (!is.null(alphabet)) {
@@ -193,38 +171,32 @@ gs_text <- function(
     categories <- character()
     include_characters <- alphabet
   }
-  strings <- latin1 <- NULL
-  if ("UTF-8" %in% encodings) {
-    strings <- text_strings(
+  strings <- function(codec, include, exclude) {
+    text_strings(
       size,
       codec,
       min_codepoint,
       max_codepoint,
       categories,
       exclude_categories,
-      include_characters,
-      exclude_characters
-    )
-  }
-  if ("latin1" %in% encodings) {
-    # U+0080 to U+009F aren't used: Windows reads those bytes as other characters.
-    unused <- intToUtf8(128:159)
-    latin1 <- text_strings(
-      size,
-      if (is.null(codec) || codec == "utf-8") "latin-1" else codec,
-      min_codepoint,
-      max_codepoint,
-      categories,
-      exclude_categories,
-      only_latin1(include_characters),
-      c(exclude_characters, unused)
+      include,
+      exclude
     )
   }
   string_generator(
     "text",
-    if (is.null(strings)) FALSE else strings,
-    allow_na,
-    latin1
+    utf8 = if ("UTF-8" %in% encodings) {
+      strings(codec, include_characters, exclude_characters)
+    },
+    latin1 = if ("latin1" %in% encodings) {
+      strings(
+        if (is.null(codec) || codec == "utf-8") "latin-1" else codec,
+        only_latin1(include_characters),
+        # U+0080 to U+009F. Windows reads those bytes as other characters.
+        c(exclude_characters, intToUtf8(128:159))
+      )
+    },
+    allow_na = allow_na
   )
 }
 
@@ -262,12 +234,11 @@ gs_characters <- function(
 gs_from_regex <- function(regex, fullmatch = TRUE, alphabet = NULL) {
   check_string(regex, "regex")
   check_flag(fullmatch, "fullmatch")
-  # Always given an alphabet, so that it can't include NUL.
-  letters <- if (is.null(alphabet)) gs_text() else gs_text(alphabet)
-  string_generator(
-    "from_regex",
-    new_strings("regex", regex, fullmatch, letters$strings)
-  )
+  letters <- alphabet_strings(alphabet)
+  strings <- new_strings(function() {
+    .Call(C_regex_generator, regex, fullmatch, string_handle(letters))
+  })
+  string_generator("from_regex", strings)
 }
 
 #' @rdname gs_strings
@@ -282,19 +253,27 @@ do_draw.hegel_binary <- function(generator, tc) {
   or_stop(.Call(C_draw_bytes, tc$handle, generator$size))
 }
 
-#' @rdname gs_strings
-#' @export
-gs_emails <- function() string_generator("emails", new_strings("net", 0L, 0))
+# `kind` is for C_net_generator().
+net_generator <- function(name, kind, max_length = 0) {
+  strings <- new_strings(function() {
+    .Call(C_net_generator, kind, max_length)
+  })
+  string_generator(name, strings)
+}
 
 #' @rdname gs_strings
 #' @export
-gs_urls <- function() string_generator("urls", new_strings("net", 1L, 0))
+gs_emails <- function() net_generator("emails", 0L)
+
+#' @rdname gs_strings
+#' @export
+gs_urls <- function() net_generator("urls", 1L)
 
 #' @rdname gs_strings
 #' @export
 gs_domains <- function(max_length = 255) {
   max_length <- check_number(max_length, "max_length")
-  string_generator("domains", new_strings("net", 2L, max_length))
+  net_generator("domains", 2L, max_length)
 }
 
 #' @rdname gs_strings

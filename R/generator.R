@@ -60,8 +60,8 @@ print.hegel_generator <- function(x, ...) {
   invisible(x)
 }
 
-# Labels identify a generator to the shrinker. They are hashes of its name, kept
-# so that each is worked out once.
+# Labels identify a generator to the shrinker. Each is a hash of its name, and is only
+# worked out once.
 labels <- new.env(parent = emptyenv())
 
 label_of <- function(name) {
@@ -73,9 +73,23 @@ label_of <- function(name) {
   label
 }
 
+# draw_kind_t in src/bridge.c.
+KINDS <- c(
+  integer = 0L,
+  double = 1L,
+  logical = 2L,
+  character = 3L,
+  date = 4L,
+  timestamp = 5L,
+  time = 6L,
+  duration = 7L
+)
+
 # A generator of single values that C can also draw as whole vectors.
-#   flags  allow NA, NaN, infinity; exclude min, max; allow subnormal numbers
-#   attrs  attributes that turn what C makes into a factor, date and so on
+#   kind     one of KINDS
+#   p        a number or two that the kind needs. See read_element() in src/bridge.c.
+#   strings  for text. See string_generator().
+#   attrs    attributes that turn what C makes into a factor, date and so on
 element_generator <- function(
   name,
   kind,
@@ -97,9 +111,10 @@ element_generator <- function(
     "hegel_element",
     name = name,
     ptype = ptype,
-    kind = kind,
+    kind = KINDS[[kind]],
     min = min,
     max = max,
+    # In the order that read_element() has them.
     flags = c(
       check_flag(allow_na, "allow_na"),
       nan,
@@ -114,8 +129,8 @@ element_generator <- function(
   )
 }
 
+# `label` is for a span around the draw. Leave it out if there is one already.
 draw_elements <- function(g, tc, size, label = NULL) {
-  strings <- if (!is.null(g$strings)) string_handles(g)
   out <- or_stop(.Call(
     C_draw_vector,
     tc$handle,
@@ -125,7 +140,7 @@ draw_elements <- function(g, tc, size, label = NULL) {
     size,
     g$flags,
     g$p,
-    strings,
+    string_handles(g),
     label
   ))
   if (!is.null(g$attrs)) {
@@ -134,12 +149,13 @@ draw_elements <- function(g, tc, size, label = NULL) {
   out
 }
 
+# A size: from one value to one value.
+ONE <- c(1, 1)
+
 #' @export
 do_draw.hegel_element <- function(generator, tc) {
   draw_elements(generator, tc, ONE)
 }
-
-ONE <- c(1, 1)
 
 # What C needs to know to draw several of these together.
 row_specs <- function(columns) {
@@ -150,7 +166,7 @@ row_specs <- function(columns) {
       g$max,
       g$flags,
       g$p,
-      if (!is.null(g$strings)) string_handles(g),
+      string_handles(g),
       label_of(g$name)
     )
   })
@@ -177,16 +193,13 @@ draw_rows <- function(columns, tc, size, unique, specs = NULL) {
   out
 }
 
-# Worked out when a generator is made, unless it has strings. Those hold pointers,
-# which don't survive the generator being saved.
+# To work the specs out only once, when a generator is made. NULL if there are strings, as
+# they have pointers, which are lost if the generator is saved.
 fixed_specs <- function(columns) {
-  if (!all_elements(columns)) {
-    return(NULL)
+  has_strings <- function(g) !is.null(g$strings)
+  if (all_elements(columns) && !any(vapply(columns, has_strings, NA))) {
+    row_specs(columns)
   }
-  if (!all(vapply(columns, function(g) is.null(g$strings), NA))) {
-    return(NULL)
-  }
-  row_specs(columns)
 }
 
 all_elements <- function(gens) all(vapply(gens, inherits, NA, "hegel_element"))
@@ -198,7 +211,7 @@ draw_whole <- function(tc, min, max) {
   or_stop(.Call(
     C_draw_vector,
     tc$handle,
-    0L,
+    KINDS[["integer"]],
     min,
     max,
     ONE,
@@ -210,10 +223,7 @@ draw_whole <- function(tc, min, max) {
 }
 
 draw_in_span <- function(tc, generator) {
-  label <- labels[[generator$name]]
-  if (is.null(label)) {
-    label <- label_of(generator$name)
-  }
+  label <- label_of(generator$name)
   # For simple values, C does it all in one call.
   if (inherits(generator, "hegel_element")) {
     return(draw_elements(generator, tc, ONE, label))

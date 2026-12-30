@@ -37,12 +37,7 @@
 gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
   columns <- list(...)
   nms <- names(columns)
-  if (
-    length(columns) == 0L ||
-      is.null(nms) ||
-      !all(nzchar(nms)) ||
-      anyDuplicated(nms)
-  ) {
+  if (!length(columns) || !has_unique_names(columns)) {
     invalid_argument(
       "Give each column a different name, as in `gs_data_frames(x = gs_integers())`."
     )
@@ -91,11 +86,7 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
     # C can compare whole values, but not call a function or make a list.
     fast = all_elements(columns) &&
       !any(is_list) &&
-      all(vapply(
-        unique_by,
-        function(f) is.null(f) || identical(f, identity),
-        NA
-      )),
+      all(vapply(unique_by, is_whole_value, NA)),
     specs = fixed_specs(columns),
     name = "data_frames"
   )
@@ -116,14 +107,13 @@ do_draw.hegel_data_frames <- function(generator, tc) {
   out
 }
 
+is_whole_value <- function(f) is.null(f) || identical(f, identity)
+
 # The same as draw_rows(), for when some columns can only be drawn from R.
 draw_mixed_rows <- function(generator, tc) {
   columns <- generator$columns
-  coll <- or_stop(.Call(C_collection_new, tc$handle, generator$size))
-  on.exit(.Call(C_collection_free, coll))
-  rows <- keys <- list()
   label <- label_of("data_frame_row")
-  while (or_stop(.Call(C_collection_more, tc$handle, coll))) {
+  draw_row <- function() {
     or_stop(.Call(C_span_start, tc$handle, label))
     row <- lapply(columns, function(g) draw_in_span(tc, g))
     or_stop(.Call(C_span_stop, tc$handle, FALSE))
@@ -136,21 +126,18 @@ draw_mixed_rows <- function(generator, tc) {
         "generator in `gs_lists()`."
       )
     }
-    key <- lapply(generator$unique, function(i) {
-      generator$unique_by[[i]](row[[i]])
-    })
-    repeated <- any(vapply(
-      keys,
-      function(k) any(as.logical(Map(identical, k, key))),
-      NA
-    ))
-    if (repeated) {
-      or_stop(.Call(C_collection_reject, tc$handle, coll))
-    } else {
-      rows[[length(rows) + 1L]] <- row
-      keys[[length(keys) + 1L]] <- key
-    }
+    row
   }
+  rows <- draw_collection(
+    tc,
+    generator$size,
+    draw_row,
+    keys_of = if (length(generator$unique)) {
+      function(row) {
+        lapply(generator$unique, function(i) generator$unique_by[[i]](row[[i]]))
+      }
+    }
+  )
   if (length(rows) == 0L) {
     return(generator$ptypes)
   }

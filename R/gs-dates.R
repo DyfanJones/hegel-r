@@ -50,7 +50,7 @@ gs_factors <- function(levels, ordered = FALSE, allow_na = FALSE) {
   check_flag(ordered, "ordered")
   element_generator(
     "factors",
-    0L,
+    "integer",
     integer(),
     1,
     length(levels),
@@ -79,12 +79,6 @@ check_moment <- function(x, arg, default, class, convert) {
   as.double(x)
 }
 
-check_order <- function(min, max) {
-  if (min > max) {
-    invalid_argument("`min_value` must not be later than `max_value`.")
-  }
-}
-
 #' @rdname gs_dates
 #' @export
 gs_dates <- function(
@@ -97,7 +91,7 @@ gs_dates <- function(
   # 0001-01-01 and 9999-12-31.
   min <- check_moment(min_value, "min_value", -719162, "Date", as.Date)
   max <- check_moment(max_value, "max_value", 2932896, "Date", as.Date)
-  check_order(min, max)
+  check_order(min, max, "later")
   mask <- function(x, arg, n) {
     if (is.null(x)) {
       return(0)
@@ -113,7 +107,7 @@ gs_dates <- function(
   engine_call(.Call(C_validate_dates, min, max, masks))
   element_generator(
     "dates",
-    4L,
+    "date",
     double(),
     min,
     max,
@@ -156,11 +150,11 @@ gs_datetimes <- function(
   convert <- function(x) as.POSIXct(x, tz = tz)
   min <- check_moment(min_value, "min_value", -62135596800, "POSIXct", convert)
   max <- check_moment(max_value, "max_value", 253402300799, "POSIXct", convert)
-  check_order(min, max)
+  check_order(min, max, "later")
   engine_call(.Call(C_validate_timestamps, min, max, unit))
   element_generator(
     "datetimes",
-    5L,
+    "timestamp",
     double(),
     min,
     max,
@@ -181,11 +175,11 @@ gs_times <- function(
   precision <- check_choice(precision, "precision", PRECISIONS)
   min <- check_time(min_value, "min_value", 0)
   max <- check_time(max_value, "max_value", LAST_TIME)
-  check_order(min, max)
+  check_order(min, max, "later")
   engine_call(.Call(C_validate_times, min, max, precision))
   element_generator(
     "times",
-    6L,
+    "time",
     double(),
     min,
     max,
@@ -195,6 +189,7 @@ gs_times <- function(
   )
 }
 
+# The last millisecond of the day.
 LAST_TIME <- 86399.999
 
 # Seconds since midnight.
@@ -252,13 +247,11 @@ gs_durations <- function(
   }
   min <- seconds(min_value, "min_value", -most)
   max <- seconds(max_value, "max_value", most)
-  if (min > max) {
-    invalid_argument("`min_value` must not be longer than `max_value`.")
-  }
+  check_order(min, max, "longer")
   engine_call(.Call(C_validate_durations, min, max, precision))
   element_generator(
     "durations",
-    7L,
+    "duration",
     double(),
     min,
     max,

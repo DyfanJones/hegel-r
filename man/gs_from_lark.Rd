@@ -48,9 +48,7 @@ more".
 \item \verb{\%ignore WS} allows white space between terminals.
 }
 
-Text can be long unless you set \code{max_size}, often thousands of characters.
-
-\verb{\%import} only works for the grammars that come with Lark, and \verb{\%declare} isn't supported.
+Text can be long unless you set \code{max_size}, often thousands of characters. \verb{\%import} only works for the grammars that come with Lark, and \verb{\%declare} isn't supported.
 
 Grammars often have quotes and backslashes in them, so raw strings are handy for writing
 them. Use \code{r"---(...)---"}, as \code{r"(...)"} would end at the first \code{")"} in the grammar.

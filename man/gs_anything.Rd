@@ -36,12 +36,12 @@ a confusing error or a wrong answer.
 \code{gs_any_vector()}, \code{gs_any_list()} and \code{gs_any_data_frame()} are for a function that
 takes one of those, but doesn't mind what is in it.
 
-\code{gs_anything()} makes \code{NULL}, vectors of every type, matrices, factors, dates, date-times, durations,
-lists, data frames and functions. They include the values that most often cause
-trouble: empty vectors, \code{NA}, \code{NaN}, infinity, names that are missing or repeated,
-text that isn't UTF-8, and data frames that have no rows or columns, or that have a
-matrix or another data frame as a column. Failures shrink towards \code{NULL}, then
-towards short vectors.
+\code{gs_anything()} makes \code{NULL}, vectors of every type, matrices, factors, dates,
+date-times, durations, lists, data frames and functions. They include the values that
+most often cause trouble: empty vectors, \code{NA}, \code{NaN}, infinity, names that are missing
+or repeated, text that isn't UTF-8, and data frames that have no rows or columns, or
+that have a matrix or another data frame as a column. Failures shrink towards \code{NULL},
+then towards short vectors.
 
 If your function only takes numbers, say, \code{gs_vectors(gs_doubles(allow_na = TRUE))}
 will test it more thoroughly.

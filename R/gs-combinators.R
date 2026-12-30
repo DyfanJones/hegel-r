@@ -91,10 +91,7 @@ gs_one_of <- function(...) {
   if (length(gens) == 0L) {
     invalid_argument("Give at least one generator.")
   }
-  for (g in gens) {
-    check_generator(g, "...")
-  }
-  new_one_of(gens, "one_of")
+  new_one_of(check_generators(gens), "one_of")
 }
 
 #' @export

@@ -16,9 +16,7 @@
 #'   `common.INT`, `common.WORD`, `common.ESCAPED_STRING` and `common.WS`.
 #' * `%ignore WS` allows white space between terminals.
 #'
-#' Text can be long unless you set `max_size`, often thousands of characters.
-#'
-#' `%import` only works for the grammars that come with Lark, and `%declare` isn't supported.
+#' Text can be long unless you set `max_size`, often thousands of characters. `%import` only works for the grammars that come with Lark, and `%declare` isn't supported.
 #'
 #' Grammars often have quotes and backslashes in them, so raw strings are handy for writing
 #' them. Use `r"---(...)---"`, as `r"(...)"` would end at the first `")"` in the grammar.
@@ -54,7 +52,7 @@ gs_from_lark <- function(
   max_size = NULL,
   max_depth = NULL
 ) {
-  if (!is.character(grammar) || !length(grammar) || anyNA(grammar)) {
+  if (!is_text(grammar)) {
     invalid_argument("`grammar` must be a string, or a vector of lines.")
   }
   if (!is.null(start)) {
@@ -80,15 +78,11 @@ gs_from_lark <- function(
     limit(max_size, "max_size", 1048576),
     limit(max_depth, "max_depth", 500)
   ))
-  # Always given an alphabet, so that it can't include NUL.
-  letters <- if (is.null(alphabet)) gs_text() else gs_text(alphabet)
-  compiled <- new_strings(
-    "lark",
-    paste(enc2utf8(grammar), collapse = "\n"),
-    start,
-    sizes,
-    letters$strings
-  )
+  text <- paste(enc2utf8(grammar), collapse = "\n")
+  letters <- alphabet_strings(alphabet)
+  compiled <- new_strings(function() {
+    .Call(C_grammar_new, text, start, sizes, string_handle(letters))
+  })
   new_generator(
     "hegel_lark",
     compiled = compiled,

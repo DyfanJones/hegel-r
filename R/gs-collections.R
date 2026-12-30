@@ -67,14 +67,10 @@ gs_vectors <- function(
 
 #' @export
 do_draw.hegel_vectors <- function(generator, tc) {
-  elements <- generator$elements
-  if (inherits(elements, "hegel_element") && is.null(generator$unique_by)) {
-    if (generator$unique) {
-      return(draw_rows(list(elements), tc, generator$size, 1L)[[1L]])
-    }
-    return(draw_elements(elements, tc, generator$size))
+  if (is_simple(generator)) {
+    return(draw_simple(generator, tc))
   }
-  values <- draw_collection(generator, tc)
+  values <- draw_values(generator, tc)
   if (length(values) == 0L) {
     return(generator$ptype)
   }
@@ -110,20 +106,28 @@ gs_lists <- function(
 
 #' @export
 do_draw.hegel_lists <- function(generator, tc) {
-  elements <- generator$elements
-  if (inherits(elements, "hegel_element") && is.null(generator$unique_by)) {
-    # Draw a vector in C, then split it up.
-    x <- if (generator$unique) {
-      draw_rows(list(elements), tc, generator$size, 1L)[[1L]]
-    } else {
-      draw_elements(elements, tc, generator$size)
-    }
-    if (is.null(elements$attrs)) {
-      return(as.list(x))
-    }
-    return(lapply(seq_along(x), function(i) x[[i]]))
+  if (!is_simple(generator)) {
+    return(draw_values(generator, tc))
   }
-  draw_collection(generator, tc)
+  x <- draw_simple(generator, tc)
+  if (is.null(generator$elements$attrs)) {
+    as.list(x)
+  } else {
+    lapply(seq_along(x), function(i) x[[i]])
+  }
+}
+
+# Whether C can draw all the elements in one call.
+is_simple <- function(generator) {
+  inherits(generator$elements, "hegel_element") && is.null(generator$unique_by)
+}
+
+draw_simple <- function(generator, tc) {
+  if (generator$unique) {
+    draw_rows(list(generator$elements), tc, generator$size, 1L)[[1L]]
+  } else {
+    draw_elements(generator$elements, tc, generator$size)
+  }
 }
 
 check_unique <- function(unique, unique_by) {
@@ -139,20 +143,31 @@ check_unique <- function(unique, unique_by) {
   }
 }
 
-draw_collection <- function(generator, tc) {
-  coll <- or_stop(.Call(C_collection_new, tc$handle, generator$size))
-  on.exit(.Call(C_collection_free, coll))
+draw_values <- function(generator, tc) {
   unique_by <- if (generator$unique) identity else generator$unique_by
-  out <- keys <- list()
+  draw_collection(
+    tc,
+    generator$size,
+    draw = function() draw_in_span(tc, generator$elements),
+    keys_of = if (!is.null(unique_by)) function(x) list(unique_by(x))
+  )
+}
+
+# A list of what `draw` gives. The engine decides how many. `keys_of` gives a list of what
+# must be different about each value: one with any key the same as before is dropped.
+draw_collection <- function(tc, size, draw, keys_of = NULL) {
+  coll <- or_stop(.Call(C_collection_new, tc$handle, size))
+  on.exit(.Call(C_collection_free, coll))
+  out <- seen <- list()
   while (or_stop(.Call(C_collection_more, tc$handle, coll))) {
-    value <- draw_in_span(tc, generator$elements)
-    if (!is.null(unique_by)) {
-      key <- unique_by(value)
-      if (any(vapply(keys, identical, NA, key))) {
+    value <- draw()
+    if (!is.null(keys_of)) {
+      keys <- keys_of(value)
+      if (any(vapply(seen, shares_key, NA, keys))) {
         or_stop(.Call(C_collection_reject, tc$handle, coll))
         next
       }
-      keys[length(keys) + 1L] <- list(key)
+      seen[[length(seen) + 1L]] <- keys
     }
     # list() keeps the slot when the value is NULL.
     out[length(out) + 1L] <- list(value)
@@ -160,13 +175,17 @@ draw_collection <- function(generator, tc) {
   out
 }
 
+shares_key <- function(x, y) {
+  for (i in seq_along(x)) {
+    if (identical(x[[i]], y[[i]])) return(TRUE)
+  }
+  FALSE
+}
+
 #' @rdname gs_collections
 #' @export
 gs_tuples <- function(...) {
-  gens <- list(...)
-  for (g in gens) {
-    check_generator(g, "...")
-  }
+  gens <- check_generators(list(...))
   new_generator(
     "hegel_tuples",
     elements = gens,
@@ -188,14 +207,14 @@ do_draw.hegel_tuples <- function(generator, tc) {
 }
 
 check_elements <- function(x, allow_empty = TRUE) {
-  # is.vector() is FALSE if there are attributes, as with OlsonNames().
-  plain <- (is.atomic(x) || is.list(x)) && !is.null(x) && is.null(dim(x))
-  if (
-    !is.vector(x) &&
-      !(plain && !is.object(x)) &&
-      !is.factor(x) &&
-      !inherits(x, c("Date", "POSIXct", "difftime"))
-  ) {
+  # Not is.vector(), which is FALSE if there are attributes, as with OlsonNames().
+  ok <- if (is.object(x)) {
+    inherits(x, c("factor", "Date", "POSIXct", "difftime"))
+  } else {
+    is.vector(x) ||
+      (is.atomic(x) && !is.null(x) || is.list(x)) && is.null(dim(x))
+  }
+  if (!ok) {
     invalid_argument("`elements` must be a vector or list.")
   }
   if (!allow_empty && length(x) == 0L) {
@@ -219,8 +238,7 @@ gs_permutations <- function(elements) {
 do_draw.hegel_permutations <- function(generator, tc) {
   n <- length(generator$elements)
   index <- seq_len(n)
-  # Swapping with itself is the simplest choice, so this shrinks to the original
-  # order.
+  # Swapping with itself is the simplest choice, so this shrinks to the original order.
   for (i in seq_len(max(n - 1L, 0L))) {
     j <- i + draw_whole(tc, 0, n - i)
     index[c(i, j)] <- index[c(j, i)]
