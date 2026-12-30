@@ -1,8 +1,5 @@
-# Which test a run belongs to. The engine uses the name to give each test its own
-# inputs when they are fixed, and to find failures it has saved. The place goes in
-# its run logs.
+# The engine uses a test's name to find its saved failures, and to give it inputs of its own.
 
-# Only the first of these runs in a test has its plain name. Later ones are numbered.
 last_test <- new.env(parent = emptyenv())
 
 name_test <- function(handle, settings) {
@@ -25,10 +22,8 @@ name_test <- function(handle, settings) {
   }
 }
 
-# The name of the test that is running, from the calls that led here:
-# * in testthat, its description, after that of any describe() around it
-# * otherwise, the user's function that it is in, as in `test_sort <- function() ...`
-# * otherwise, its line, if it is in a file
+# The name of the test that is running, from the calls that led here: its description in
+# testthat, or the user's function that it is in, or its line.
 find_test <- function() {
   calls <- sys.calls()
   frames <- sys.frames()
@@ -45,24 +40,7 @@ find_test <- function() {
   tests <- before[vapply(functions[before], is_testthat_test, NA)]
   if (length(tests)) {
     frame <- max(tests)
-    name <- vapply(
-      tests,
-      function(i) {
-        text <- get0(names(formals(functions[[i]]))[[1L]], frames[[i]])
-        if (is.character(text) && length(text) == 1L) text else ""
-      },
-      ""
-    )
-    # Some versions of testthat put describe()'s text in it()'s already.
-    text <- ""
-    for (part in enc2utf8(name)) {
-      text <- if (!nzchar(text) || startsWith(part, text)) {
-        part
-      } else {
-        paste0(text, ": ", part)
-      }
-    }
-    name <- text
+    name <- test_description(functions[tests], frames[tests])
     # Not the line in a helper that the test calls.
     place <- find_place(calls[seq(frame + 1L, run)])
   } else {
@@ -80,14 +58,7 @@ find_test <- function() {
     frame <- NULL
   }
 
-  n <- 1L
-  if (!is.null(frame)) {
-    if (identical(last_test$frame, frames[[frame]])) {
-      n <- last_test$n + 1L
-    }
-    last_test$frame <- frames[[frame]]
-    last_test$n <- n
-  }
+  n <- if (is.null(frame)) 1L else count_run(frames[[frame]])
   if (n > 1L) {
     name <- paste0(name, " #", n)
   }
@@ -96,8 +67,30 @@ find_test <- function() {
   list(key = key, name = name, file = place$file, line = place$line)
 }
 
-# test_that(), describe() or it(). describe() makes an it() of its own, so there is no
-# single function to compare with.
+# The text of each describe(), it() or test_that(), as one name.
+test_description <- function(functions, frames) {
+  out <- ""
+  for (i in seq_along(functions)) {
+    text <- get0(names(formals(functions[[i]]))[[1L]], frames[[i]])
+    text <- if (is.character(text) && length(text) == 1L) enc2utf8(text) else ""
+    # Some versions of testthat put describe()'s text in it()'s already.
+    out <- if (!nzchar(out) || startsWith(text, out)) {
+      text
+    } else {
+      paste0(out, ": ", text)
+    }
+  }
+  out
+}
+
+# Which run this is in its test, as only the first has the plain name.
+count_run <- function(frame) {
+  last_test$n <- if (identical(last_test$frame, frame)) last_test$n + 1L else 1L
+  last_test$frame <- frame
+  last_test$n
+}
+
+# test_that(), describe() or it(). describe() makes its own it(), so look at the arguments.
 is_testthat_test <- function(f) {
   !is.primitive(f) &&
     length(formals(f)) == 2L &&
@@ -112,7 +105,7 @@ is_users <- function(f) {
     identical(topenv(environment(f)), globalenv())
 }
 
-# The first of these calls that R knows the source of.
+# The first call that R knows the source of.
 find_place <- function(calls) {
   for (call in calls) {
     srcref <- attr(call, "srcref")
@@ -130,8 +123,7 @@ find_place <- function(calls) {
   list(file = "", line = 0L)
 }
 
-# If testthat was installed with its source, its own calls have places too. This is the
-# folder they are in, which can be anywhere, or NULL.
+# The folder with testthat's own source, if it was installed with it.
 testthat_source <- function() {
   if (!isNamespaceLoaded("testthat")) {
     return(NULL)

@@ -163,7 +163,7 @@ on_cran <- function() {
     !identical(Sys.getenv("NOT_CRAN"), "true")
 }
 
-# Turn an error from the engine about a bad value into our own class.
+# Give errors from the engine about bad values our own class.
 engine_call <- function(expr) {
   tryCatch(expr, error = function(e) {
     invalid_argument(sub("^libhegel error -?\\d+: ", "", conditionMessage(e)))

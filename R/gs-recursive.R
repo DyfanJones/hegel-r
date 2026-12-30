@@ -39,12 +39,8 @@ gs_recursive <- function(leaf, branch, max_depth = 32, max_leaves = 100) {
       "`branch` must be a function of a generator, as in `function(children) gs_lists(children)`."
     )
   }
-  if (!is_whole(max_depth) || max_depth < 0) {
-    invalid_argument("`max_depth` must be a whole number that isn't negative.")
-  }
-  if (!is_whole(max_leaves) || max_leaves < 1) {
-    invalid_argument("`max_leaves` must be a whole number that is at least 1.")
-  }
+  check_whole(max_depth, "max_depth", 0)
+  check_whole(max_leaves, "max_leaves", 1)
   new_generator(
     "hegel_recursive",
     leaf = leaf,
@@ -68,7 +64,7 @@ do_draw.hegel_recursive <- function(generator, tc) {
   scope$leaf <- generator$leaf
   scope$leaf_label <- label_of(generator$leaf$name)
   scope$branch <- generator$branch
-  # What branch() gave for each depth, as making a generator takes longer than using it.
+  # What branch() gave for each depth, as it is slow.
   scope$branches <- list()
   root <- new_subtree(scope, 0L)
   repeat {
@@ -77,7 +73,7 @@ do_draw.hegel_recursive <- function(generator, tc) {
     if (!inherits(value, "hegel_retry")) {
       return(value[[1L]])
     }
-    # The engine has already cleared away an attempt that was finished.
+    # The engine has already cleared away a finished one.
     if (!value$finished) {
       or_stop(.Call(C_recursion_retry, tc$handle, scope$recursion))
     }
@@ -101,7 +97,7 @@ do_draw.hegel_subtree <- function(generator, tc) {
       draw_in_span(tc, scope$leaf)
     }
   } else if (or_stop(step) < 0L) {
-    retry(finished = FALSE)
+    stop(case_signal("hegel_retry", finished = FALSE))
   } else {
     if (length(scope$branches) <= depth) {
       scope$branches[[depth + 1L]] <- check_generator(
@@ -115,13 +111,7 @@ do_draw.hegel_subtree <- function(generator, tc) {
     depth == 0L &&
       or_stop(.Call(C_recursion_finish, tc$handle, scope$recursion)) < 0L
   ) {
-    retry(finished = TRUE)
+    stop(case_signal("hegel_retry", finished = TRUE))
   }
   value
-}
-
-retry <- function(finished) {
-  signal <- case_signal("hegel_retry")
-  signal$finished <- finished
-  stop(signal)
 }

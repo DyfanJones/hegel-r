@@ -1,6 +1,10 @@
 # Run a test that should fail, and return the condition.
-failure <- function(...) {
-  e <- tryCatch(hegel_test(..., seed = 1), error = identity)
+failure <- function(...) error_from(hegel_test(..., seed = 1))
+stateful_failure <- function(...) {
+  error_from(hegel_stateful(..., seed = 1, print_blob = FALSE))
+}
+error_from <- function(expr) {
+  e <- tryCatch(expr, error = identity)
   if (!inherits(e, "error")) {
     stop("The test did not fail.")
   }

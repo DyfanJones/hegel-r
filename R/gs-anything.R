@@ -7,12 +7,12 @@
 #' `gs_any_vector()`, `gs_any_list()` and `gs_any_data_frame()` are for a function that
 #' takes one of those, but doesn't mind what is in it.
 #'
-#' `gs_anything()` makes `NULL`, vectors of every type, matrices, factors, dates, date-times, durations,
-#' lists, data frames and functions. They include the values that most often cause
-#' trouble: empty vectors, `NA`, `NaN`, infinity, names that are missing or repeated,
-#' text that isn't UTF-8, and data frames that have no rows or columns, or that have a
-#' matrix or another data frame as a column. Failures shrink towards `NULL`, then
-#' towards short vectors.
+#' `gs_anything()` makes `NULL`, vectors of every type, matrices, factors, dates,
+#' date-times, durations, lists, data frames and functions. They include the values that
+#' most often cause trouble: empty vectors, `NA`, `NaN`, infinity, names that are missing
+#' or repeated, text that isn't UTF-8, and data frames that have no rows or columns, or
+#' that have a matrix or another data frame as a column. Failures shrink towards `NULL`,
+#' then towards short vectors.
 #'
 #' If your function only takes numbers, say, `gs_vectors(gs_doubles(allow_na = TRUE))`
 #' will test it more thoroughly.
@@ -35,7 +35,7 @@
 #'   stopifnot(is_blank(x) %in% c(TRUE, FALSE))
 #' }))
 gs_anything <- function() {
-  # It takes no options, so one will do.
+  # Slow to make, so keep it.
   if (is.null(anything$generator)) {
     anything$generator <- make_anything()
   }
@@ -44,8 +44,7 @@ gs_anything <- function() {
 
 anything <- new.env(parent = emptyenv())
 
-# Generators for the elements of any vector. gs_binary() makes whole vectors, so it isn't
-# here. The first four can go in a matrix.
+# The first four can go in a matrix.
 any_values <- function(allow_na = TRUE) {
   list(
     gs_booleans(allow_na = allow_na),
@@ -58,7 +57,7 @@ any_values <- function(allow_na = TRUE) {
     ),
     gs_factors(c("a", "b", "c"), allow_na = allow_na),
     gs_dates(allow_na = allow_na),
-    # Unlimited ones are slow, as the engine searches for clock changes.
+    # With limits, as it is slow without.
     gs_datetimes("1970-01-01", "2050-01-01", allow_na = allow_na),
     gs_durations(allow_na = allow_na)
   )
@@ -74,14 +73,20 @@ any_simple_vector <- function(values, min_size = 0, max_size = 10) {
   )
 }
 
-# One value that isn't a list.
+draw_vector <- function(tc, values, size) {
+  tc$draw(gs_vectors(tc$draw(gs_sampled_from(values)), size, size))
+}
+
+draw_matrix <- function(tc, values, rows) {
+  columns <- tc$draw(gs_integers(0, 3))
+  matrix(draw_vector(tc, values[1:4], rows * columns), rows, columns)
+}
+
+# Anything but a list.
 any_simple <- function(values) {
   matrices <- gs_composite(function(tc) {
     rows <- tc$draw(gs_integers(0, 3))
-    columns <- tc$draw(gs_integers(0, 3))
-    size <- rows * columns
-    x <- tc$draw(gs_vectors(tc$draw(gs_sampled_from(values[1:4])), size, size))
-    matrix(x, rows, columns)
+    draw_matrix(tc, values, rows)
   })
   list(
     vectors = maybe_named(any_simple_vector(values)),
@@ -134,47 +139,34 @@ gs_any_data_frame <- function(
     invalid_argument("`max_rows` must be a whole number.")
   }
   check_sizes(min_rows, max_rows)
-  rows <- gs_integers(min_rows, max_rows)
   check_flag(nested, "nested")
   values <- any_values(allow_na)
-  gs_flat_map(rows, function(n) any_data_frame(values, n, nested))
+  gs_integers(min_rows, max_rows) |>
+    gs_flat_map(function(rows) any_data_frame(values, rows, nested))
 }
 
-# A column is usually a vector, but can be a matrix or another data frame, as in what
-# jsonlite::fromJSON() returns.
 any_data_frame <- function(values, rows, nested = TRUE) {
   gs_composite(function(tc) {
     columns <- list()
     for (i in seq_len(tc$draw(gs_integers(0, 4)))) {
-      kind <- if (nested) {
-        tc$draw(gs_sampled_from(c(
-          "vector",
-          "vector",
-          "vector",
-          "data frame",
-          "matrix"
-        )))
-      }
-      columns[[i]] <- if (identical(kind, "data frame")) {
-        tc$draw(any_data_frame(values, rows, nested = FALSE))
-      } else if (identical(kind, "matrix")) {
-        width <- tc$draw(gs_integers(0, 3))
-        x <- tc$draw(gs_vectors(
-          tc$draw(gs_sampled_from(values[1:4])),
-          rows * width,
-          rows * width
-        ))
-        matrix(x, rows, width)
-      } else {
-        tc$draw(gs_vectors(tc$draw(gs_sampled_from(values)), rows, rows))
-      }
+      kind <- if (nested) tc$draw(column_kinds()) else "vector"
+      columns[[i]] <- switch(
+        kind,
+        vector = draw_vector(tc, values, rows),
+        matrix = draw_matrix(tc, values, rows),
+        data_frame = tc$draw(any_data_frame(values, rows, nested = FALSE))
+      )
     }
     names(columns) <- letters[seq_along(columns)]
     structure(columns, class = "data.frame", row.names = seq_len(rows))
   })
 }
 
-# Names can be missing or repeated, as they can in R.
+column_kinds <- function() {
+  gs_sampled_from(c("vector", "vector", "vector", "data_frame", "matrix"))
+}
+
+# Names can be missing or repeated.
 maybe_named <- function(generator) {
   force(generator)
   gs_composite(function(tc) {

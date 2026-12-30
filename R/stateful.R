@@ -99,9 +99,7 @@ hegel_stateful <- function(
     finish = if (!is.null(finish)) as_step(finish, "finish"),
     steps = steps
   )
-  if (!is_whole(steps) || steps < 1) {
-    invalid_argument("`steps` must be a whole number that is at least 1.")
-  }
+  check_whole(steps, "steps", 1)
   machine$names <- enc2utf8(names(machine$actions))
   machine$weights <- check_weights(weights, names(machine$actions))
   ran <- new.env(parent = emptyenv())
@@ -143,13 +141,7 @@ check_weights <- function(weights, actions) {
 }
 
 as_steps <- function(x, arg) {
-  if (
-    !is.list(x) ||
-      !length(x) ||
-      is.null(names(x)) ||
-      !all(nzchar(names(x))) ||
-      anyDuplicated(names(x))
-  ) {
+  if (!is.list(x) || !length(x) || !has_unique_names(x)) {
     invalid_argument(
       "`",
       arg,
@@ -159,7 +151,7 @@ as_steps <- function(x, arg) {
   Map(function(f, name) as_step(f, paste0(arg, "$", name)), x, names(x))
 }
 
-# One of the user's functions, and what is worked out about it once per run.
+# One of the user's functions, and what we need to know about it.
 as_step <- function(f, arg, needs_state = TRUE) {
   if (!is.function(f)) {
     invalid_argument("`", arg, "` must be a function.")
@@ -180,25 +172,26 @@ as_step <- function(f, arg, needs_state = TRUE) {
   )
 }
 
-# In these, the user's function is called `test_fn`, which is how a failure finds the
-# line it came from. See last_test_frame().
-call_start <- function(test_fn, takes_tc, tc) {
-  if (takes_tc) test_fn(tc) else test_fn()
+# last_test_frame() needs the name `test_fn` in these.
+call_start <- function(step, tc) {
+  test_fn <- step$fn
+  if (step$takes_tc) test_fn(tc) else test_fn()
 }
-call_step <- function(test_fn, takes_tc, state, tc) {
-  if (takes_tc) test_fn(state, tc) else test_fn(state)
+call_step <- function(step, state, tc) {
+  test_fn <- step$fn
+  if (step$takes_tc) test_fn(state, tc) else test_fn(state)
 }
 
 run_machine <- function(machine, tc, ran) {
   scope_draws(tc, machine$start$draws)
-  state <- as_state(call_start(machine$start$fn, machine$start$takes_tc, tc))
+  state <- as_state(call_start(machine$start, tc))
   finish <- machine$finish
   if (!is.null(finish)) {
-    # The failure to report is the one that got us here, not one from cleaning up.
+    # Ignore errors, as there is already a failure to report.
     on.exit(
       if (!is.null(finish)) {
         tryCatch(
-          call_step(finish$fn, finish$takes_tc, state, tc),
+          call_step(finish, state, tc),
           error = function(e) NULL
         )
       }
@@ -233,7 +226,7 @@ run_machine <- function(machine, tc, ran) {
     }
     rejected <- tryCatch(
       {
-        call_step(action$fn, action$takes_tc, state, tc)
+        call_step(action, state, tc)
         FALSE
       },
       hegel_assume_failed = function(e) TRUE
@@ -248,7 +241,7 @@ run_machine <- function(machine, tc, ran) {
     remember_pass(tc)
   }
 
-  # A failure from here on is not down to the last action.
+  # From here on, a failure is not from the last action.
   case$path <- NULL
   if (!is.null(finish)) {
     finish <- NULL
@@ -256,14 +249,10 @@ run_machine <- function(machine, tc, ran) {
   }
 }
 
-# While it looks for the smallest failure, Hegel can run the same few actions thousands of
-# times. Each failure is slow in testthat, as it records a backtrace. If the actions don't
-# draw anything, the same ones should always do the same, so once they have failed often
-# enough, give that failure again without running the last one.
-#
-# Hegel checks early on whether a failure happens every time, so wait until it has. If
-# actions that failed ever pass, stop doing this for the rest of the run. A case that will
-# be shown is always run too.
+# Hegel can run the same actions thousands of times as it shrinks, and testthat makes each
+# failure slow. If they draw nothing, they should always do the same. So after this many
+# failures, give that failure again without running the last action. It must be late enough
+# for Hegel to check first that the failure happens every time. See DESIGN.md.
 KNOWN_AFTER <- 50L
 
 repeat_failure <- function(tc) {
@@ -273,9 +262,7 @@ repeat_failure <- function(tc) {
   }
   known <- state$known[[path_key(state$path)]]
   if (!is.null(known) && known$times >= KNOWN_AFTER) {
-    signal <- case_signal("hegel_known_failure")
-    signal$result <- known$result
-    stop(signal)
+    stop(case_signal("hegel_known_failure", result = known$result))
   }
 }
 
@@ -292,7 +279,7 @@ remember_failure <- function(tc, result) {
   )
 }
 
-# These actions didn't fail this time.
+# If the same actions failed before, stop reusing failures.
 remember_pass <- function(tc) {
   state <- tc$state
   if (state$drew || state$varies || !length(state$known)) {
@@ -311,20 +298,19 @@ run_checks <- function(checks, state, tc, when) {
       scope_draws(tc, check$draws)
       run_noted_check(check, state, tc, when)
     } else {
-      call_step(check$fn, check$takes_tc, state, tc)
+      call_step(check, state, tc)
     }
   }
 }
 
-# Say that it was a check that failed, rather than the action above it.
+# Say that a check failed, and not the action.
 run_noted_check <- function(check, state, tc, when) {
   passed <- FALSE
   on.exit(if (!passed) tc$note(paste0(when, " `", check$arg, "` failed:")))
-  call_step(check$fn, check$takes_tc, state, tc)
+  call_step(check, state, tc)
   passed <- TRUE
 }
 
-# A test whose actions never run would pass without testing anything.
 warn_if_never_run <- function(names, ran) {
   never <- names[!ran$finished & ran$skipped >= 10L]
   if (!length(never)) {

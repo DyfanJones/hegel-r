@@ -85,12 +85,7 @@ run_property <- function(
   explicit_test_cases,
   caller
 ) {
-  if (
-    !is.null(reproduce_failure) &&
-      (!is.character(reproduce_failure) ||
-        !length(reproduce_failure) ||
-        anyNA(reproduce_failure))
-  ) {
+  if (!is.null(reproduce_failure) && !is_text(reproduce_failure)) {
     invalid_argument("`reproduce_failure` must be one or more strings.")
   }
   handle <- resolve_settings(settings)
@@ -98,7 +93,6 @@ run_property <- function(
   resolved <- .Call(C_settings_get, handle)
   local_rng()
 
-  # A failure is a list of the condition and the lines that describe it.
   failures <- list()
   if (is.null(reproduce_failure)) {
     if (resolved$explicit_phase) {
@@ -115,10 +109,8 @@ run_property <- function(
         NULL,
         if (resolved$print_blob) caller
       )
-      failures[setdiff(names(found), names(failures))] <- found[setdiff(
-        names(found),
-        names(failures)
-      )]
+      new <- setdiff(names(found), names(failures))
+      failures[new] <- found[new]
     }
   } else {
     for (blob in reproduce_failure) {
@@ -145,12 +137,12 @@ run_property <- function(
   invisible()
 }
 
-# `caller` is the function to give a reproduce code to, or NULL to leave it out.
+# `caller` is for the reproduce code. NULL leaves it out.
 run_engine <- function(test_fn, settings, blob, caller = NULL) {
   run <- engine_call(.Call(C_run_start, settings, blob))
   draws <- find_draws(test_fn)
   tc <- new_test_case(draws)
-  # Also covers interrupts and skip(): ends any test case still in flight.
+  # Also for interrupts and skip().
   on.exit({
     .Call(C_run_free, run)
     tc$handle <- NULL
@@ -170,7 +162,7 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
         message <- conditionMessage(result$condition)
         failure <- c(result$origin, one_line(message), message)
         failure[!nzchar(failure)] <- "error"
-        # The last failure of an origin that wants output is its minimal example.
+        # The last one of each origin is the smallest.
         if (tc$wants_output) conditions[[result$origin]] <- result$condition
       }
       text <- .Call(C_case_done, tc$handle, result$status, failure)
@@ -191,220 +183,34 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
     warn_ran_once(settings)
   }
   out <- lapply(seq_along(result$origin), function(i) {
-    lines <- function(x) if (!is.na(x[[i]])) sub("\n+$", "", x[[i]])
     list(
       condition = conditions[[result$origin[[i]]]],
-      before = lines(result$output),
+      before = if (!is.na(result$output[[i]])) {
+        sub("\n+$", "", result$output[[i]])
+      },
       after = c(
         if (!is.na(result$caveat[[i]])) paste("note:", result$caveat[[i]]),
         if (!is.null(caller) && !is.na(result$blob[[i]])) {
-          sprintf(
-            "\nTo reproduce this failure, add this argument to %s():\n    reproduce_failure = \"%s\"",
-            caller,
-            result$blob[[i]]
-          )
+          how_to_reproduce(caller, result$blob[[i]])
         }
       )
     )
   })
   names(out) <- result$origin
-  # Without output (quiet) a condition may not have been kept.
+  # There may be no condition if the run is quiet.
   out[!vapply(out, function(f) is.null(f$condition), NA)]
 }
 
-one_line <- function(x) {
-  lines <- strsplit(x, "\n", fixed = TRUE)[[1L]]
-  if (length(lines) > 1L) {
-    paste(lines[[1L]], "...")
-  } else if (length(lines)) {
-    lines
-  } else {
-    ""
-  }
-}
-
-# Runs the test function, and turns what happens into a status.
-#
-# Setting up handlers is slow, so they are set up once, around all the test cases,
-# by with_handlers(). When the test function fails, the handler for errors leaves
-# run() through `leave`, as base::callCC() does.
-new_runner <- function(test_fn) {
-  leave <- NULL
-  warnings <- list()
-
-  run <- function(tc) {
-    result <- NULL
-    delayedAssign("throw", return(result))
-    leave <<- function(value) {
-      result <<- value
-      throw
-    }
-    reset_rng()
-    test_fn(tc)
-    leave <<- NULL
-    case_passed
-  }
-
-  handle_error <- function(e) {
-    # Not from the test function.
-    if (is.null(leave)) {
-      return()
-    }
-    result <- if (inherits(e, "hegel_known_failure")) {
-      e$result
-    } else if (inherits(e, "hegel_stop_test")) {
-      list(status = STATUS_OVERRUN)
-    } else if (inherits(e, "hegel_assume_failed")) {
-      list(status = STATUS_INVALID)
-    } else if (
-      inherits(e, "hegel_invalid_argument") ||
-        startsWith(conditionMessage(e), "libhegel error ")
-    ) {
-      # A mistake in how hegel is used, not a failure of the property. Carry on as
-      # an ordinary error.
-      return()
-    } else {
-      calls <- sys.calls()
-      # testthat reports this line. Left alone, it gives the call to hegel_test().
-      if (is.list(e) && is.null(e$srcref)) {
-        e$srcref <- failure_srcref(calls)
-      }
-      list(
-        status = STATUS_FAILED,
-        condition = e,
-        origin = failure_origin(e, calls)
-      )
-    }
-    jump <- leave
-    leave <<- NULL
-    jump(result)
-  }
-
-  handle_warning <- function(w) {
-    # Keep one of each warning, rather than one for every test case.
-    key <- paste0("w", conditionMessage(w))
-    if (is.null(warnings[[key]])) {
-      warnings[[key]] <<- w
-    }
-    if (!is.null(findRestart("muffleWarning", w))) {
-      invokeRestart("muffleWarning")
-    }
-  }
-
-  list(
-    run = run,
-    with_handlers = function(expr) {
-      withCallingHandlers(
-        expr,
-        # testthat would otherwise count every test case as an expectation.
-        expectation_success = muffle_expectation,
-        warning = handle_warning,
-        error = handle_error
-      )
-    },
-    raise_warnings = function() {
-      for (w in warnings) {
-        warning(w)
-      }
-    }
+how_to_reproduce <- function(caller, blob) {
+  sprintf(
+    "\nTo reproduce this failure, add this argument to %s():\n    reproduce_failure = \"%s\"",
+    caller,
+    blob
   )
 }
 
-case_passed <- list(status = STATUS_VALID)
-
-# The engine shrinks each distinct bug separately and needs a stable name for
-# each. Messages often contain the inputs, so use the failing call in the test's
-# body instead: it is the same for every input.
-failure_origin <- function(e, calls) {
-  where <- NULL
-  i <- last_test_frame(calls)
-  if (i > 0L && i < length(calls)) {
-    where <- calls[[i + 1L]]
-  }
-  # Errors from primitives go straight to a handler, so the call is on `e`.
-  handlers <- c(".handleSimpleError", "h")
-  if (
-    is.null(where) ||
-      (is.name(where[[1L]]) && as.character(where[[1L]]) %in% handlers)
-  ) {
-    where <- conditionCall(e)
-  }
-  text <- if (is.null(where)) {
-    ""
-  } else {
-    paste(deparse(where, nlines = 3L), collapse = " ")
-  }
-  paste(class(e)[[1L]], "at", substr(enc2utf8(text), 1L, 300L))
-}
-
-# Where in the test function that call is, if R kept the source.
-failure_srcref <- function(calls) {
-  i <- last_test_frame(calls)
-  if (i > 0L && i < length(calls)) attr(calls[[i + 1L]], "srcref")
-}
-
-# The frame of the user's function, which is the last call to `test_fn`. 0 if there
-# isn't one.
-last_test_frame <- function(calls) {
-  is_test <- function(x) is.call(x) && identical(x[[1L]], quote(test_fn))
-  hits <- which(vapply(calls, is_test, NA))
-  if (length(hits)) max(hits) else 0L
-}
-
-# One failure is the test's own condition, with the details added to its message,
-# so its class, call and source location are kept.
-combine_failures <- function(failures) {
-  text <- vapply(
-    failures,
-    function(f) {
-      paste(
-        c(f$before, conditionMessage(f$condition), f$after),
-        collapse = "\n"
-      )
-    },
-    ""
-  )
-  if (length(failures) > 1L) {
-    header <- sprintf(
-      "Property-based test failed with %d distinct failures.",
-      length(failures)
-    )
-    return(new_expectation(
-      "failure",
-      paste(c(header, text), collapse = "\n\n"),
-      "hegel_multiple_failures"
-    ))
-  }
-  condition <- failures[[1L]]$condition
-  condition$message <- text[[1L]]
-  # rlang would add these to the message again.
-  condition$body <- NULL
-  condition$parent <- NULL
-  condition$use_cli_format <- NULL
-  condition$trace <- trim_trace(condition$trace)
-  condition
-}
-
-# Drop our own frames from an rlang backtrace, so it starts in the test function.
-trim_trace <- function(trace) {
-  if (!is.data.frame(trace) || !all(c("call", "parent") %in% names(trace))) {
-    return(trace)
-  }
-  start <- last_test_frame(trace$call)
-  if (start == 0L) {
-    return(trace)
-  }
-  # A single frame says no more than the failure itself.
-  if (nrow(trace) - start < 2L) {
-    return(NULL)
-  }
-  kept <- trace[seq(start + 1L, nrow(trace)), ]
-  kept$parent <- pmax(kept$parent - start, 0L)
-  kept
-}
-
-# Hegel stops after one test case if there is nothing for it to vary. Someone who uses
-# R's random numbers instead would think that they had tried many.
+# Hegel stops after one test case if nothing varies, which is easy to miss in a test that
+# uses R's random numbers.
 warn_ran_once <- function(settings) {
   if (.Call(C_settings_get, settings)$test_cases <= 1) {
     return()
@@ -415,107 +221,5 @@ warn_ran_once <- function(settings) {
     "with `set.seed(tc$draw(gs_seeds()))`, or draw them with a generator such as ",
     "`gs_normal()`.",
     call. = FALSE
-  )
-}
-
-# hegel_run_error_kind_t in src/hegel.h.
-stop_run_error <- function(result) {
-  class <- switch(
-    as.character(result$error_kind),
-    "1" = "hegel_failed_health_check",
-    "2" = ,
-    "3" = "hegel_flaky",
-    "4" = "hegel_unsatisfiable"
-  )
-  hegel_error(result$error, c(class, "hegel_run_error"))
-}
-
-# Keep R's random numbers fixed for each test case, and restore them when the
-# calling function exits.
-local_rng <- function(frame = parent.frame()) {
-  old <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
-  restore <- function() {
-    if (is.null(old)) {
-      suppressWarnings(rm(".Random.seed", envir = globalenv()))
-    } else {
-      assign(".Random.seed", old, envir = globalenv())
-    }
-  }
-  do.call(on.exit, list(as.call(list(restore)), add = TRUE), envir = frame)
-  set.seed(1L)
-  rng$first <- globalenv()$.Random.seed
-}
-
-rng <- new.env(parent = emptyenv())
-
-# Most tests don't use random numbers, and checking is quicker than setting them.
-reset_rng <- function() {
-  if (used_rng()) set.seed(1L)
-}
-
-used_rng <- function() !identical(globalenv()$.Random.seed, rng$first)
-
-# ---- Explicit test cases -----------------------------------------------------
-
-run_explicit <- function(test_fn, cases, all_failures) {
-  if (!is.list(cases) || !all(vapply(cases, is.list, NA))) {
-    invalid_argument("`explicit_test_cases` must be a list of lists.")
-  }
-  draws <- find_draws(test_fn)
-  failures <- list()
-  runner <- new_runner(test_fn)
-  for (values in cases) {
-    source <- explicit_source(values)
-    result <- runner$with_handlers(runner$run(new_test_case(draws, source)))
-    if (result$status == STATUS_FAILED) {
-      failures[[result$origin]] <- list(
-        condition = result$condition,
-        before = source$notes(),
-        after = NULL
-      )
-      if (!all_failures) break
-    } else {
-      source$finish()
-    }
-  }
-  runner$raise_warnings()
-  failures
-}
-
-explicit_source <- function(values) {
-  notes <- character()
-  nms <- names(values)
-  if (is.null(nms)) {
-    nms <- rep("", length(values))
-  }
-  used <- rep(FALSE, length(values))
-  list(
-    take = function(name) {
-      i <- which(!used & nms == name)
-      if (!length(i)) {
-        i <- which(!used & nms == "")
-      }
-      if (!length(i)) {
-        invalid_argument(
-          "The explicit test case has no value for the draw `",
-          name,
-          "`."
-        )
-      }
-      used[[i[[1L]]]] <<- TRUE
-      values[[i[[1L]]]]
-    },
-    note = function(text) notes <<- c(notes, text),
-    notes = function() notes,
-    finish = function() {
-      if (!all(used)) {
-        left <- nms[!used][[1L]]
-        invalid_argument(
-          "The explicit test case has a value that was never drawn",
-          if (nzchar(left)) paste0(": `", left, "`"),
-          "."
-        )
-      }
-    }
   )
 }
