@@ -48,7 +48,6 @@ gs_normal <- function(mean = 0, sd = 1) {
   check_finite(mean, "mean")
   check_positive(sd, "sd")
   distribution("normal", signed = TRUE, function(p, negative) {
-    # The distance from the mean, so that 0 is the simplest.
     distance <- stats::qnorm(p / 2, lower.tail = FALSE) * sd
     if (negative) mean - distance else mean + distance
   })
@@ -60,7 +59,7 @@ gs_gamma <- function(shape, rate = 1) {
   check_positive(shape, "shape")
   check_positive(rate, "rate")
   distribution("gamma", signed = FALSE, function(p, negative) {
-    # With a small shape, R can round this to 0, which isn't a possible value.
+    # R can round this to 0, which isn't a possible value.
     max(stats::qgamma(p, shape, rate, lower.tail = FALSE), .Machine$double.xmin)
   })
 }
@@ -76,7 +75,7 @@ gs_beta <- function(shape1, shape2) {
   })
 }
 
-# `quantile` turns the chance of a larger value into the value.
+# `quantile` gives the value that has a chance of `p` of being exceeded.
 distribution <- function(name, signed, quantile) {
   new_generator(
     "hegel_distribution",
@@ -89,20 +88,18 @@ distribution <- function(name, signed, quantile) {
   )
 }
 
-# Hegel favours the ends of a wide range, but picks evenly from one as small as 0 to 15. So
-# two digits, in base 16, pick one of 256 equal parts, and `rest` is the place in it. More
-# digits would be more even, but slower to shrink.
+# Hegel only picks evenly from a small range. So two digits pick one of 256 equal parts, and
+# `rest` is the place in it. More digits would be slower to shrink.
 #' @export
 do_draw.hegel_distribution <- function(generator, tc) {
   first <- draw_in_span(tc, generator$digit)
   second <- draw_in_span(tc, generator$digit)
   rest <- draw_in_span(tc, generator$rest)
   negative <- generator$signed && draw_in_span(tc, gs_booleans())
-  # Hegel often tries the largest `rest`, which would give a very extreme value. So stop
-  # short: a normal value is at most 4.6 standard deviations from the mean.
+  # Hegel often tries the largest `rest`, so make sure that it isn't too extreme.
   rest <- rest * (1 - 2^-10)
-  # The simplest is 1. That is the mean of a normal value, but the others would be 0, so
-  # stay just inside.
+  # The simplest is 1, which is the mean of a normal value. The others would be 0, so stay
+  # just inside.
   p <- (256 - 16 * first - second - rest) / 256
   if (!generator$signed) {
     p <- p * (1 - 2^-33)

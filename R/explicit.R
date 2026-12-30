@@ -23,7 +23,7 @@ run_explicit <- function(test_fn, cases, all_failures) {
   failures
 }
 
-# Stands in for the engine: gives each draw a value from the list, and keeps the notes.
+# Gives draws their values from the list, in place of the engine.
 explicit_source <- function(values) {
   notes <- character()
   nms <- names(values)

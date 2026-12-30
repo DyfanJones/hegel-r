@@ -190,7 +190,6 @@ gs_composite <- function(fn) {
   new_generator("hegel_composite", fn = match.fun(fn), name = "composite")
 }
 
-# Draws made in `fn` aren't shown: tc only shows its outermost draw.
 #' @export
 do_draw.hegel_composite <- function(generator, tc) generator$fn(tc)
 

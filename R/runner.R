@@ -1,8 +1,5 @@
-# Runs the test function, and turns what happens into a status.
-#
-# Setting up handlers is slow, so with_handlers() does it once, around all the test cases.
-# When the test function fails, the handler leaves run() through `leave`, as
-# base::callCC() does.
+# Runs the test function, and turns what happens into a status. Handlers are slow to set up,
+# so with_handlers() goes around all the test cases, and a failure leaves run() by `leave`.
 new_runner <- function(test_fn) {
   leave <- NULL
   warnings <- list()
@@ -21,7 +18,7 @@ new_runner <- function(test_fn) {
   }
 
   handle_error <- function(e) {
-    # Not from the test function.
+    # An error of our own.
     if (is.null(leave)) {
       return()
     }
@@ -39,7 +36,7 @@ new_runner <- function(test_fn) {
       return()
     } else {
       calls <- sys.calls()
-      # testthat reports this line. Left alone, it gives the call to hegel_test().
+      # The line that testthat reports.
       if (is.list(e) && is.null(e$srcref)) {
         e$srcref <- failure_srcref(calls)
       }
@@ -55,7 +52,7 @@ new_runner <- function(test_fn) {
   }
 
   handle_warning <- function(w) {
-    # Keep one of each warning, rather than one for every test case.
+    # Keep one of each.
     key <- paste0("w", conditionMessage(w))
     if (is.null(warnings[[key]])) {
       warnings[[key]] <<- w
@@ -70,7 +67,7 @@ new_runner <- function(test_fn) {
     with_handlers = function(expr) {
       withCallingHandlers(
         expr,
-        # testthat would otherwise count every test case as an expectation.
+        # So that testthat doesn't count every test case.
         expectation_success = muffle_expectation,
         warning = handle_warning,
         error = handle_error

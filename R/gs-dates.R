@@ -189,7 +189,7 @@ gs_times <- function(
   )
 }
 
-# The last millisecond of the day.
+# In seconds: the last millisecond of the day.
 LAST_TIME <- 86399.999
 
 # Seconds since midnight.
@@ -230,7 +230,7 @@ gs_durations <- function(
 ) {
   unit <- check_choice(units, "units", UNITS)
   precision <- check_choice(precision, "precision", PRECISIONS)
-  # As in Hegel for Python, up to 999999999 days.
+  # The same limit as Hegel for Python.
   most <- 999999999 * 86400
   seconds <- function(x, arg, default) {
     if (is.null(x)) {

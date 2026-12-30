@@ -1,6 +1,5 @@
-# Write a value as R code, so that it can be pasted back into R. Types that deparse()
-# writes as their internals, such as structure(20454, class = "Date"), have code of our
-# own. That is only used if it gives the same value.
+# Write a value as R code. deparse() is hard to read for some types, such as dates, so they
+# have code of our own, which is used if it gives the same value.
 format_value <- function(x) {
   x <- without_pointer(x)
   code <- tryCatch(
@@ -10,7 +9,7 @@ format_value <- function(x) {
         code
       }
     },
-    # Such as when the code needs a package that isn't installed.
+    # The code may need a package that isn't installed.
     error = function(e) NULL
   )
   if (is.null(code)) plain_code(x) else code
@@ -27,7 +26,7 @@ plain_code <- function(x) {
   paste(deparse(x, control = control), collapse = "\n  ")
 }
 
-# These give NULL to leave it to deparse().
+# NULL leaves it to deparse().
 bare_code <- function(x) {
   nms <- names(x)
   others <- setdiff(names(attributes(x)), "names")
@@ -37,7 +36,7 @@ bare_code <- function(x) {
       !is.null(nms) &&
       all(nms %in% "")
   ) {
-    # c() and list() can't give names that are all empty.
+    # c() and list() drop names that are all empty.
     sprintf(
       "structure(%s, names = %s)",
       format_value(unname(x)),
@@ -125,7 +124,7 @@ iso_date <- function(lt) {
 time_code <- function(x) {
   s <- as.double(x)
   if (!all(is.na(s) | s == floor(s))) {
-    # as_hms() loses a little when it reads part of a second.
+    # as_hms() rounds parts of a second.
     return(sprintf("hms::hms(%s)", plain_code(s)))
   }
   time <- sprintf(
@@ -148,7 +147,7 @@ data_frame_code <- function(x) {
       }
     )
   }
-  # data.frame() would split up a column that is a list, a matrix or a data frame.
+  # data.frame() would split up these columns.
   if (any(vapply(x, function(v) is.list(v) || length(dim(v)) > 0L, NA))) {
     return(sprintf(
       "structure(%s, class = \"data.frame\", row.names = %s)",
@@ -159,7 +158,6 @@ data_frame_code <- function(x) {
   columns_code("data.frame", x, check_names = TRUE)
 }
 
-# A call to `fn` with an argument for each column.
 columns_code <- function(fn, x, check_names = FALSE) {
   names <- backtick(names(x))
   args <- c(
@@ -169,7 +167,6 @@ columns_code <- function(fn, x, check_names = FALSE) {
   call_code(fn, args)
 }
 
-# With each argument on its own line.
 call_code <- function(fn, args) {
   paste0(fn, "(\n", paste0(indent(args), collapse = ",\n"), "\n)")
 }
@@ -182,7 +179,7 @@ backtick <- function(names) {
   ifelse(make.names(names) == names, names, paste0("`", names, "`"))
 }
 
-# A data.table has a pointer to itself, which can't be written as code. It works without.
+# A data.table points to itself, which can't be written as code.
 without_pointer <- function(x) {
   if (inherits(x, "data.table")) {
     attr(x, ".internal.selfref") <- NULL
@@ -196,14 +193,13 @@ same_value <- function(x, y) {
     (!is.character(x) || identical(Encoding(x), Encoding(y)))
 }
 
-# On ARM, R can make a rounding error when it reads a number with 17 digits, so allow for
-# one in each number. all.equal() can't do this, as it uses the average difference, which
-# can be Inf.
+# Allow for R on ARM, which can round a number as it reads it. all.equal() isn't enough, as
+# it uses the average difference.
 is_close <- function(x, y) {
   if (!(is.double(x) && is.double(y)) && !(is.list(x) && is.list(y))) {
     return(isTRUE(all.equal(x, y, check.environment = FALSE)))
   }
-  # as.POSIXct() can differ in how it orders its attributes.
+  # The order of attributes can differ.
   kept <- names(attributes(x))
   if (
     length(x) != length(y) ||
@@ -212,7 +208,7 @@ is_close <- function(x, y) {
   ) {
     return(FALSE)
   }
-  # A time is written as text, so it has no rounding error.
+  # Times are written as text, so they must match exactly.
   tolerance <- if (inherits(x, "POSIXct")) 0 else 1e-14
   x <- unclass(x)
   y <- unclass(y)
@@ -228,11 +224,9 @@ read_code <- function(code) {
   eval(parse(text = code, keep.source = FALSE), baseenv())
 }
 
-# Numbers that R may not read back from their digits:
-# * The largest number. ARM reads it as Inf, and Windows writes its last digit wrong. Hegel
-#   often tries it, so write its name.
-# * Very small numbers. Write them in hexadecimal, which is exact. Windows can't read the
-#   smallest that way, so write those as a multiple of the smallest number there is.
+# Some numbers can't be read back from their digits on ARM or Windows: the largest, which
+# is written by name, and very small ones, which are written in hexadecimal. Windows can't
+# read the smallest that way either, so those are a multiple of the smallest of all.
 number_code <- function(x) {
   if (
     !.Machine$double.xmax %in% abs(x) && is_close(read_code(plain_code(x)), x)
@@ -260,7 +254,6 @@ number_code <- function(x) {
   join_codes(x, codes)
 }
 
-# Code for each element of a vector, as one piece of code.
 join_codes <- function(x, codes) {
   if (length(codes) == 1L && is.null(names(x))) {
     codes
@@ -269,8 +262,7 @@ join_codes <- function(x, codes) {
   }
 }
 
-# Text that deparse() doesn't write well: Latin-1, which would paste back as UTF-8,
-# characters that can't be seen, and anything beyond ASCII when R isn't running in UTF-8.
+# For Latin-1, which deparse() would turn into UTF-8, and characters that can't be seen.
 text_code <- function(x) {
   if (all(is.na(x) | !grepl("[^ -~]", enc2utf8(x), perl = TRUE))) {
     return(NULL)
@@ -281,7 +273,6 @@ text_code <- function(x) {
   join_codes(x, codes)
 }
 
-# On one line if it fits.
 list_code <- function(x) {
   codes <- paste0(name_codes(x), vapply(x, format_value, "", USE.NAMES = FALSE))
   one_line <- sprintf("list(%s)", paste(codes, collapse = ", "))
@@ -292,7 +283,7 @@ list_code <- function(x) {
   }
 }
 
-# `name = ` for each element, or nothing for one without a name.
+# `name = ` for each element that has a name.
 name_codes <- function(x) {
   nms <- names(x)
   if (is.null(nms)) {
@@ -323,7 +314,7 @@ quote_text <- function(s) {
     code == 127L |
     (code > 127L &
       (!l10n_info()[["UTF-8"]] | grepl("^[\\p{Z}\\p{C}]", chars, perl = TRUE)))
-  # R on Windows can't read a string with both an escape and one of these as itself.
+  # R on Windows can't read a string that mixes escapes with these characters.
   if (any(escape & !chars %in% names(known))) {
     escape <- escape | code > 65535L
   }

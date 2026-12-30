@@ -1,5 +1,4 @@
-# Keep R's random numbers fixed for each test case, and restore them when the
-# calling function exits.
+# Fix R's random numbers until the calling function exits.
 local_rng <- function(frame = parent.frame()) {
   old <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
   restore <- function() {
@@ -16,7 +15,7 @@ local_rng <- function(frame = parent.frame()) {
 
 rng <- new.env(parent = emptyenv())
 
-# Most tests don't use random numbers, and checking is quicker than setting them.
+# Checking is quicker than setting the seed.
 reset_rng <- function() {
   if (used_rng()) set.seed(1L)
 }

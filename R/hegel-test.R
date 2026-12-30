@@ -93,7 +93,6 @@ run_property <- function(
   resolved <- .Call(C_settings_get, handle)
   local_rng()
 
-  # A failure is a list of the condition and the lines that describe it.
   failures <- list()
   if (is.null(reproduce_failure)) {
     if (resolved$explicit_phase) {
@@ -138,12 +137,12 @@ run_property <- function(
   invisible()
 }
 
-# `caller` is the function to give a reproduce code to, or NULL to leave it out.
+# `caller` is for the reproduce code. NULL leaves it out.
 run_engine <- function(test_fn, settings, blob, caller = NULL) {
   run <- engine_call(.Call(C_run_start, settings, blob))
   draws <- find_draws(test_fn)
   tc <- new_test_case(draws)
-  # Also covers interrupts and skip(): ends any test case still in flight.
+  # Also for interrupts and skip().
   on.exit({
     .Call(C_run_free, run)
     tc$handle <- NULL
@@ -163,7 +162,7 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
         message <- conditionMessage(result$condition)
         failure <- c(result$origin, one_line(message), message)
         failure[!nzchar(failure)] <- "error"
-        # The last failure of an origin that wants output is its minimal example.
+        # The last one of each origin is the smallest.
         if (tc$wants_output) conditions[[result$origin]] <- result$condition
       }
       text <- .Call(C_case_done, tc$handle, result$status, failure)
@@ -198,7 +197,7 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
     )
   })
   names(out) <- result$origin
-  # Without output (quiet) a condition may not have been kept.
+  # There may be no condition if the run is quiet.
   out[!vapply(out, function(f) is.null(f$condition), NA)]
 }
 
@@ -210,8 +209,8 @@ how_to_reproduce <- function(caller, blob) {
   )
 }
 
-# Hegel stops after one test case if there is nothing for it to vary. Someone who uses
-# R's random numbers instead would think that they had tried many.
+# Hegel stops after one test case if nothing varies, which is easy to miss in a test that
+# uses R's random numbers.
 warn_ran_once <- function(settings) {
   if (.Call(C_settings_get, settings)$test_cases <= 1) {
     return()

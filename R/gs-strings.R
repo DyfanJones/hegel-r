@@ -1,6 +1,5 @@
-# One of the engine's string generators, or a grammar. These are pointers, which are lost
-# when a generator is saved, or stored in a package. So keep `make`, a function that gives
-# the pointer, and call it again if need be.
+# For the engine's string generators and grammars. They are pointers, which are lost when a
+# generator is saved, so keep `make`, a function that gives the pointer again.
 new_strings <- function(make) {
   out <- new.env(parent = emptyenv())
   out$make <- make
@@ -16,7 +15,7 @@ string_handle <- function(strings) {
   strings$pointer
 }
 
-# Give either encoding, or both to choose between them for each string.
+# With both encodings, each string is in one or the other.
 string_generator <- function(
   name,
   utf8 = NULL,
@@ -38,41 +37,7 @@ string_handles <- function(g) {
   }
 }
 
-text_strings <- function(
-  size,
-  codec,
-  min_codepoint,
-  max_codepoint,
-  categories,
-  exclude_categories,
-  include_characters,
-  exclude_characters
-) {
-  if (!is.null(codec)) {
-    check_string(codec, "codec")
-  }
-  codepoints <- c(
-    # R strings can't contain NUL.
-    max(1, number_or(min_codepoint, "min_codepoint", 1)),
-    number_or(max_codepoint, "max_codepoint", 4294967295)
-  )
-  include <- paste(include_characters, collapse = "")
-  exclude <- paste(exclude_characters, collapse = "")
-  new_strings(function() {
-    .Call(
-      C_text_generator,
-      size,
-      codec,
-      codepoints,
-      categories,
-      exclude_categories,
-      include,
-      exclude
-    )
-  })
-}
-
-# The characters that a pattern can use. Never NULL, as the engine would then allow NUL.
+# Never NULL, as the engine would then allow NUL.
 alphabet_strings <- function(alphabet) {
   text <- if (is.null(alphabet)) gs_text() else gs_text(alphabet)
   text$strings[[1L]]
@@ -167,21 +132,32 @@ gs_text <- function(
     if (!is.character(alphabet) || anyNA(alphabet)) {
       invalid_argument("`alphabet` must be a string.")
     }
-    # No categories at all, plus the characters asked for.
     categories <- character()
     include_characters <- alphabet
   }
+  if (!is.null(codec)) {
+    check_string(codec, "codec")
+  }
+  codepoints <- c(
+    # R strings can't contain NUL.
+    max(1, number_or(min_codepoint, "min_codepoint", 1)),
+    number_or(max_codepoint, "max_codepoint", 4294967295)
+  )
   strings <- function(codec, include, exclude) {
-    text_strings(
-      size,
-      codec,
-      min_codepoint,
-      max_codepoint,
-      categories,
-      exclude_categories,
-      include,
-      exclude
-    )
+    include <- paste(include, collapse = "")
+    exclude <- paste(exclude, collapse = "")
+    new_strings(function() {
+      .Call(
+        C_text_generator,
+        size,
+        codec,
+        codepoints,
+        categories,
+        exclude_categories,
+        include,
+        exclude
+      )
+    })
   }
   string_generator(
     "text",
@@ -192,7 +168,7 @@ gs_text <- function(
       strings(
         if (is.null(codec) || codec == "utf-8") "latin-1" else codec,
         only_latin1(include_characters),
-        # U+0080 to U+009F. Windows reads those bytes as other characters.
+        # Windows reads U+0080 to U+009F as other characters.
         c(exclude_characters, intToUtf8(128:159))
       )
     },
@@ -216,17 +192,19 @@ gs_characters <- function(
   include_characters = NULL,
   exclude_characters = NULL
 ) {
-  strings <- text_strings(
-    c(1, 1),
-    codec,
-    min_codepoint,
-    max_codepoint,
-    categories,
-    exclude_categories,
-    include_characters,
-    exclude_characters
+  out <- gs_text(
+    min_size = 1,
+    max_size = 1,
+    codec = codec,
+    min_codepoint = min_codepoint,
+    max_codepoint = max_codepoint,
+    categories = categories,
+    exclude_categories = exclude_categories,
+    include_characters = include_characters,
+    exclude_characters = exclude_characters
   )
-  string_generator("characters", strings)
+  out$name <- "characters"
+  out
 }
 
 #' @rdname gs_strings

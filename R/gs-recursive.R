@@ -64,7 +64,7 @@ do_draw.hegel_recursive <- function(generator, tc) {
   scope$leaf <- generator$leaf
   scope$leaf_label <- label_of(generator$leaf$name)
   scope$branch <- generator$branch
-  # What branch() gave for each depth, as making a generator takes longer than using it.
+  # What branch() gave for each depth, as it is slow.
   scope$branches <- list()
   root <- new_subtree(scope, 0L)
   repeat {
@@ -73,7 +73,7 @@ do_draw.hegel_recursive <- function(generator, tc) {
     if (!inherits(value, "hegel_retry")) {
       return(value[[1L]])
     }
-    # The engine has already cleared away an attempt that was finished.
+    # The engine has already cleared away a finished one.
     if (!value$finished) {
       or_stop(.Call(C_recursion_retry, tc$handle, scope$recursion))
     }

@@ -43,7 +43,7 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
     )
   }
   size <- check_sizes(min_rows, max_rows)
-  # For each column that can't have repeats, a function that gives what to compare.
+  # What to compare in each column that can't have repeats.
   unique_by <- vector("list", length(columns))
   ptypes <- columns
   is_list <- vapply(columns, inherits, NA, "hegel_lists")
@@ -62,7 +62,7 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
       )
     }
     ptypes[i] <- list(column$ptype)
-    # A whole vector or list says what the column's values are like. Its length is ours.
+    # Only the elements matter, as the rows decide the length.
     if (is_list[[i]] || inherits(column, "hegel_vectors")) {
       if (!identical(column$size, c(0, Inf))) {
         invalid_argument(
@@ -83,7 +83,7 @@ gs_data_frames <- function(..., min_rows = 0, max_rows = NULL) {
     unique = which(!vapply(unique_by, is.null, NA)),
     unique_by = unique_by,
     is_list = is_list,
-    # C can compare whole values, but not call a function or make a list.
+    # C can't call `unique_by`, or make a list.
     fast = all_elements(columns) &&
       !any(is_list) &&
       all(vapply(unique_by, is_whole_value, NA)),
@@ -109,7 +109,7 @@ do_draw.hegel_data_frames <- function(generator, tc) {
 
 is_whole_value <- function(f) is.null(f) || identical(f, identity)
 
-# The same as draw_rows(), for when some columns can only be drawn from R.
+# draw_rows(), for columns that C can't draw.
 draw_mixed_rows <- function(generator, tc) {
   columns <- generator$columns
   label <- label_of("data_frame_row")

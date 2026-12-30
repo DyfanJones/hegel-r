@@ -35,12 +35,11 @@
 NULL
 
 # One object serves a whole run, as making it is slow. For each case, C_next_case() sets
-# `handle` and `wants_output`, and reset_test_case() clears the rest, which is in `state`:
-#   depth                 how many draws are in progress. Only the outermost is shown.
-#   draws                 draws found in the test's source
-#   taken, counts, used   names of draws so far. See display_name().
-#   indent                put before each line of output
-#   drew, path, known, varies   for repeated failures. See repeat_failure().
+# `handle` and `wants_output`, and reset_test_case() clears `state`, which has:
+#   depth                        draws in progress. Only the outermost is shown.
+#   draws, taken, counts, used   for naming draws. See draw-names.R.
+#   indent                       goes before each line of output
+#   drew, path, known, varies    for repeat_failure()
 new_test_case <- function(draws = NULL, explicit = NULL) {
   state <- new.env(parent = emptyenv())
   tc <- new.env(parent = emptyenv())
@@ -48,7 +47,7 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
   state$known <- new.env(parent = emptyenv())
   state$varies <- FALSE
   tc$handle <- NULL
-  # Explicit test cases have no engine to say so.
+  # The engine sets this, but explicit test cases have none.
   tc$wants_output <- !is.null(explicit)
 
   add_note <- function(text) {
@@ -115,7 +114,6 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
     stop(case_signal("hegel_assume_failed"))
   }
   tc$note <- function(message) {
-    # Nothing to do unless this case is going to be shown.
     if (tc$wants_output) {
       add_note(paste(as.character(message), collapse = "\n"))
     }
@@ -159,11 +157,10 @@ reset_test_case <- function(tc, draws) {
   state$depth <- 0L
   state$drew <- FALSE
   state$path <- NULL
-  # Names are only used when a case is shown.
   if (tc$wants_output) scope_draws(tc, draws)
 }
 
-# Start naming draws afresh, for the function that these draws are from.
+# Start naming draws afresh, for another function.
 scope_draws <- function(tc, draws, indent = "") {
   if (!tc$wants_output) {
     return()

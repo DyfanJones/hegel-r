@@ -1,6 +1,5 @@
-# The engine shrinks each distinct bug separately, and needs a name for each that doesn't
-# depend on the inputs. Messages often contain those, so use the failing call in the test's
-# body instead.
+# The engine needs a name for each bug that is the same for all inputs. Messages often
+# contain the inputs, so use the call in the test that failed.
 failure_origin <- function(e, calls) {
   where <- NULL
   i <- last_test_frame(calls)
@@ -23,22 +22,20 @@ failure_origin <- function(e, calls) {
   paste(class(e)[[1L]], "at", substr(enc2utf8(text), 1L, 300L))
 }
 
-# Where in the test function that call is, if R kept the source.
+# The line of that call, if R kept the source.
 failure_srcref <- function(calls) {
   i <- last_test_frame(calls)
   if (i > 0L && i < length(calls)) attr(calls[[i + 1L]], "srcref")
 }
 
-# The frame of the user's function, which is the last call to `test_fn`. 0 if there
-# isn't one.
+# The last call to `test_fn`, which is the user's function. 0 if there isn't one.
 last_test_frame <- function(calls) {
   is_test <- function(x) is.call(x) && identical(x[[1L]], quote(test_fn))
   hits <- which(vapply(calls, is_test, NA))
   if (length(hits)) max(hits) else 0L
 }
 
-# One failure is the test's own condition, with the details added to its message,
-# so its class, call and source location are kept.
+# For one failure, add the details to the test's own condition, to keep its class and call.
 combine_failures <- function(failures) {
   text <- vapply(
     failures,
@@ -71,7 +68,7 @@ combine_failures <- function(failures) {
   condition
 }
 
-# Drop our own frames from an rlang backtrace, so it starts in the test function.
+# Start an rlang backtrace in the test function.
 trim_trace <- function(trace) {
   if (!is.data.frame(trace) || !all(c("call", "parent") %in% names(trace))) {
     return(trace)
@@ -80,7 +77,7 @@ trim_trace <- function(trace) {
   if (start == 0L) {
     return(trace)
   }
-  # A single frame says no more than the failure itself.
+  # A single frame adds nothing.
   if (nrow(trace) - start < 2L) {
     return(NULL)
   }

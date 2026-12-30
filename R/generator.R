@@ -60,8 +60,7 @@ print.hegel_generator <- function(x, ...) {
   invisible(x)
 }
 
-# Labels identify a generator to the shrinker. Each is a hash of its name, and is only
-# worked out once.
+# A label tells the shrinker which draws are of the same kind.
 labels <- new.env(parent = emptyenv())
 
 label_of <- function(name) {
@@ -86,10 +85,8 @@ KINDS <- c(
 )
 
 # A generator of single values that C can also draw as whole vectors.
-#   kind     one of KINDS
-#   p        a number or two that the kind needs. See read_element() in src/bridge.c.
-#   strings  for text. See string_generator().
-#   attrs    attributes that turn what C makes into a factor, date and so on
+# `p` is anything else that the kind needs. See read_element() in src/bridge.c. `attrs`
+# turns what C makes into a factor, date and so on.
 element_generator <- function(
   name,
   kind,
@@ -114,7 +111,7 @@ element_generator <- function(
     kind = KINDS[[kind]],
     min = min,
     max = max,
-    # In the order that read_element() has them.
+    # The order matters to read_element().
     flags = c(
       check_flag(allow_na, "allow_na"),
       nan,
@@ -129,7 +126,7 @@ element_generator <- function(
   )
 }
 
-# `label` is for a span around the draw. Leave it out if there is one already.
+# `label` puts the draw in a span.
 draw_elements <- function(g, tc, size, label = NULL) {
   out <- or_stop(.Call(
     C_draw_vector,
@@ -149,7 +146,6 @@ draw_elements <- function(g, tc, size, label = NULL) {
   out
 }
 
-# A size: from one value to one value.
 ONE <- c(1, 1)
 
 #' @export
@@ -157,7 +153,7 @@ do_draw.hegel_element <- function(generator, tc) {
   draw_elements(generator, tc, ONE)
 }
 
-# What C needs to know to draw several of these together.
+# What C_draw_rows() needs.
 row_specs <- function(columns) {
   lapply(columns, function(g) {
     list(
@@ -172,8 +168,7 @@ row_specs <- function(columns) {
   })
 }
 
-# Draw several columns together, as a list of equally long vectors. `unique` gives
-# the columns that can't have repeated values.
+# A list of equally long vectors. `unique` says which can't have repeated values.
 draw_rows <- function(columns, tc, size, unique, specs = NULL) {
   if (is.null(specs)) {
     specs <- row_specs(columns)
@@ -193,8 +188,8 @@ draw_rows <- function(columns, tc, size, unique, specs = NULL) {
   out
 }
 
-# To work the specs out only once, when a generator is made. NULL if there are strings, as
-# they have pointers, which are lost if the generator is saved.
+# Specs that can be worked out when a generator is made. Not if there are strings, as their
+# pointers are lost if it is saved.
 fixed_specs <- function(columns) {
   has_strings <- function(g) !is.null(g$strings)
   if (all_elements(columns) && !any(vapply(columns, has_strings, NA))) {
@@ -206,7 +201,7 @@ all_elements <- function(gens) all(vapply(gens, inherits, NA, "hegel_element"))
 
 NO_FLAGS <- c(FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)
 
-# One whole number from `min` to `max`, which shrinks towards `min`.
+# One whole number. Shrinks towards `min`.
 draw_whole <- function(tc, min, max) {
   or_stop(.Call(
     C_draw_vector,
@@ -224,7 +219,6 @@ draw_whole <- function(tc, min, max) {
 
 draw_in_span <- function(tc, generator) {
   label <- label_of(generator$name)
-  # For simple values, C does it all in one call.
   if (inherits(generator, "hegel_element")) {
     return(draw_elements(generator, tc, ONE, label))
   }

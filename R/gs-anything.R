@@ -35,7 +35,7 @@
 #'   stopifnot(is_blank(x) %in% c(TRUE, FALSE))
 #' }))
 gs_anything <- function() {
-  # It takes no options, so one will do.
+  # Slow to make, so keep it.
   if (is.null(anything$generator)) {
     anything$generator <- make_anything()
   }
@@ -44,8 +44,7 @@ gs_anything <- function() {
 
 anything <- new.env(parent = emptyenv())
 
-# Generators for the elements of any vector, apart from raw ones. The first four can go in
-# a matrix.
+# The first four can go in a matrix.
 any_values <- function(allow_na = TRUE) {
   list(
     gs_booleans(allow_na = allow_na),
@@ -58,7 +57,7 @@ any_values <- function(allow_na = TRUE) {
     ),
     gs_factors(c("a", "b", "c"), allow_na = allow_na),
     gs_dates(allow_na = allow_na),
-    # Unlimited ones are slow, as the engine searches for clock changes.
+    # With limits, as it is slow without.
     gs_datetimes("1970-01-01", "2050-01-01", allow_na = allow_na),
     gs_durations(allow_na = allow_na)
   )
@@ -83,7 +82,7 @@ draw_matrix <- function(tc, values, rows) {
   matrix(draw_vector(tc, values[1:4], rows * columns), rows, columns)
 }
 
-# One value that isn't a list.
+# Anything but a list.
 any_simple <- function(values) {
   matrices <- gs_composite(function(tc) {
     rows <- tc$draw(gs_integers(0, 3))
@@ -146,8 +145,6 @@ gs_any_data_frame <- function(
     gs_flat_map(function(rows) any_data_frame(values, rows, nested))
 }
 
-# A column is usually a vector, but can be a matrix or another data frame, as in what
-# jsonlite::fromJSON() returns.
 any_data_frame <- function(values, rows, nested = TRUE) {
   gs_composite(function(tc) {
     columns <- list()
@@ -165,12 +162,11 @@ any_data_frame <- function(values, rows, nested = TRUE) {
   })
 }
 
-# Mostly vectors.
 column_kinds <- function() {
   gs_sampled_from(c("vector", "vector", "vector", "data_frame", "matrix"))
 }
 
-# Names can be missing or repeated, as they can in R.
+# Names can be missing or repeated.
 maybe_named <- function(generator) {
   force(generator)
   gs_composite(function(tc) {

@@ -42,26 +42,41 @@ gs_vectors <- function(
   ptype = NULL,
   unique_by = NULL
 ) {
-  check_generator(elements, "elements")
-  size <- check_sizes(min_size, max_size)
-  check_unique(unique, unique_by)
-  if (is.null(ptype)) {
-    ptype <- elements$ptype
-  }
-  if (is.null(ptype) && min_size == 0) {
+  out <- collection("vectors", elements, min_size, max_size, unique, unique_by)
+  out$ptype <- if (is.null(ptype)) elements$ptype else ptype
+  if (is.null(out$ptype) && min_size == 0) {
     invalid_argument(
       "Can't tell what an empty vector of these elements looks like. ",
       "Give `ptype`, such as `ptype = character()`, or set `min_size` to 1 or more."
     )
   }
+  out
+}
+
+collection <- function(
+  name,
+  elements,
+  min_size,
+  max_size,
+  unique,
+  unique_by
+) {
+  check_generator(elements, "elements")
+  size <- check_sizes(min_size, max_size)
+  check_flag(unique, "unique")
+  if (!is.null(unique_by) && !is.function(unique_by)) {
+    invalid_argument("`unique_by` must be a function.")
+  }
+  if (unique && !is.null(unique_by)) {
+    invalid_argument("Give `unique` or `unique_by`, not both.")
+  }
   new_generator(
-    "hegel_vectors",
+    paste0("hegel_", name),
     elements = elements,
     size = size,
     unique = unique,
     unique_by = unique_by,
-    name = paste0("vectors(", elements$name, ")"),
-    ptype = ptype
+    name = paste0(name, "(", elements$name, ")")
   )
 }
 
@@ -91,17 +106,7 @@ gs_lists <- function(
   unique = FALSE,
   unique_by = NULL
 ) {
-  check_generator(elements, "elements")
-  size <- check_sizes(min_size, max_size)
-  check_unique(unique, unique_by)
-  new_generator(
-    "hegel_lists",
-    elements = elements,
-    size = size,
-    unique = unique,
-    unique_by = unique_by,
-    name = paste0("lists(", elements$name, ")")
-  )
+  collection("lists", elements, min_size, max_size, unique, unique_by)
 }
 
 #' @export
@@ -130,19 +135,6 @@ draw_simple <- function(generator, tc) {
   }
 }
 
-check_unique <- function(unique, unique_by) {
-  check_flag(unique, "unique")
-  if (is.null(unique_by)) {
-    return()
-  }
-  if (!is.function(unique_by)) {
-    invalid_argument("`unique_by` must be a function.")
-  }
-  if (unique) {
-    invalid_argument("Give `unique` or `unique_by`, not both.")
-  }
-}
-
 draw_values <- function(generator, tc) {
   unique_by <- if (generator$unique) identity else generator$unique_by
   draw_collection(
@@ -153,8 +145,8 @@ draw_values <- function(generator, tc) {
   )
 }
 
-# A list of what `draw` gives. The engine decides how many. `keys_of` gives a list of what
-# must be different about each value: one with any key the same as before is dropped.
+# Call `draw` as often as the engine wants. `keys_of` lists what must be different about each
+# value, and a value that repeats any of them is dropped.
 draw_collection <- function(tc, size, draw, keys_of = NULL) {
   coll <- or_stop(.Call(C_collection_new, tc$handle, size))
   on.exit(.Call(C_collection_free, coll))
@@ -207,7 +199,7 @@ do_draw.hegel_tuples <- function(generator, tc) {
 }
 
 check_elements <- function(x, allow_empty = TRUE) {
-  # Not is.vector(), which is FALSE if there are attributes, as with OlsonNames().
+  # is.vector() is FALSE for a vector with attributes, such as OlsonNames().
   ok <- if (is.object(x)) {
     inherits(x, c("factor", "Date", "POSIXct", "difftime"))
   } else {
@@ -239,7 +231,7 @@ gs_permutations <- function(elements) {
 do_draw.hegel_permutations <- function(generator, tc) {
   n <- length(generator$elements)
   index <- seq_len(n)
-  # Swapping with itself is the simplest choice, so this shrinks to the original order.
+  # The simplest is to swap with itself, so this shrinks to the original order.
   for (i in seq_len(max(n - 1L, 0L))) {
     j <- i + draw_whole(tc, 0, n - i)
     index[c(i, j)] <- index[c(j, i)]

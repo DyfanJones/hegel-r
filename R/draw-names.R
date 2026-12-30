@@ -1,5 +1,3 @@
-# Names for draws, from the test's source.
-
 # Calls that can run their arguments more than once.
 REPEATS <- c(
   "for",
@@ -13,8 +11,8 @@ REPEATS <- c(
   "Map"
 )
 
-# Find `x <- tc$draw(...)` in the test's source. A draw that can run more than
-# once, or whose variable is assigned by several draws, gets a numbered name.
+# Find `x <- tc$draw(...)` in the test's source. The name is numbered if the draw can run
+# more than once, or if several draws use it.
 find_draws <- function(test_fn) {
   found <- list()
   add <- function(name, call, repeatable, branch, srcref, used_for = NULL) {
@@ -34,7 +32,7 @@ find_draws <- function(test_fn) {
       identical(e[[1L]][[1L]], quote(`$`)) &&
       identical(e[[1L]][[3L]], quote(draw))
   }
-  # `target` is the variable that the expression around `e` is assigned to.
+  # `target` is the variable that `e` is part of the value of.
   walk <- function(e, repeatable, branch, srcref, target = NULL) {
     if (!is.call(e)) {
       return()
@@ -93,8 +91,7 @@ find_draw_name <- function(draws, state, call) {
     if (any(same)) hits <- hits[same]
   }
   if (length(hits) > 1L) {
-    # The same call twice, and no source positions to tell them apart. They run
-    # in order, unless one is in a loop or a branch.
+    # The same call twice. They run in order, unless one is in a loop or a branch.
     plain <- !any(vapply(draws[hits], function(d) d$branch || d$in_loop, NA))
     left <- hits[state$used[hits] == 0L]
     hits <- if (plain && length(left)) left[[1L]] else integer()
@@ -106,7 +103,7 @@ find_draw_name <- function(draws, state, call) {
   draws[[hits]]
 }
 
-# `x` for a name used once, otherwise the next free one of `x_1`, `x_2`, ...
+# `x`, or the next free one of `x_1`, `x_2`, ...
 display_name <- function(state, draw) {
   name <- draw$name
   if (draw$repeatable || name %in% state$taken) {

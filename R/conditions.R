@@ -4,11 +4,7 @@ STATUS_INVALID <- 1L
 STATUS_OVERRUN <- 2L
 STATUS_FAILED <- 3L
 
-# Ends a test case, or part of one, without the test having failed.
-#   hegel_stop_test       the engine ran out of choices
-#   hegel_assume_failed   the case was rejected
-#   hegel_retry           see gs_recursive()
-#   hegel_known_failure   see repeat_failure()
+# Ends a test case early, without the test having failed.
 case_signal <- function(class, ...) {
   out <- list(
     message = "The test case has ended. Let this condition through.",
@@ -19,8 +15,7 @@ case_signal <- function(class, ...) {
   out
 }
 
-# The bridge returns NULL when the engine wants the test case to stop, and a
-# symbol when it rejected the test case.
+# C returns NULL if the engine ran out of choices, and a symbol if it rejected the case.
 or_stop <- function(x) {
   if (is.null(x)) {
     stop(case_signal("hegel_stop_test"))
@@ -41,13 +36,12 @@ invalid_argument <- function(...) {
   hegel_error(paste0(...), "hegel_invalid_argument")
 }
 
-# Report an outcome as testthat does, without depending on it. test_that() knows the
-# class, and elsewhere a failure is an ordinary error.
+# testthat knows these by their class. Elsewhere, a failure is an ordinary error.
 signal_expectation <- function(exp) {
   withRestarts(
     if (inherits(exp, "error")) stop(exp) else signalCondition(exp),
     muffle_expectation = function(e) NULL,
-    # The name used before testthat 3.3.0.
+    # Before testthat 3.3.0.
     continue_test = function(e) NULL
   )
 }
