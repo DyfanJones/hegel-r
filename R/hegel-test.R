@@ -18,8 +18,8 @@
 #'
 #' @section Random numbers:
 #' R's random numbers are reset before each test case, so a test that uses
-#' `runif()` or `sample()` gets the same numbers each time and can be shrunk. Your
-#' session's random state is restored afterwards.
+#' `runif()` or `sample()` gets the same numbers each time and can be shrunk. To try
+#' different ones, see [gs_seeds()]. Your session's random state is restored afterwards.
 #'
 #' @param test_fn A function whose first argument is a test case.
 #' @param ... Settings, passed to [hegel_settings()]. They take priority over
@@ -156,10 +156,12 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
     tc$handle <- NULL
   })
   conditions <- list()
+  cases <- 0L
   runner <- new_runner(test_fn)
 
   runner$with_handlers({
     while (.Call(C_next_case, run, tc)) {
+      cases <- cases + 1L
       reset_test_case(tc, draws)
       result <- runner$run(tc)
       failure <- NULL
@@ -184,6 +186,9 @@ run_engine <- function(test_fn, settings, blob, caller = NULL) {
 
   if (result$status == "error") {
     stop_run_error(result)
+  }
+  if (cases == 1L && !length(result$origin) && is.null(blob) && used_rng()) {
+    warn_ran_once(settings)
   }
   out <- lapply(seq_along(result$origin), function(i) {
     lines <- function(x) if (!is.na(x[[i]])) sub("\n+$", "", x[[i]])
@@ -398,6 +403,21 @@ trim_trace <- function(trace) {
   kept
 }
 
+# Hegel stops after one test case if there is nothing for it to vary. Someone who uses
+# R's random numbers instead would think that they had tried many.
+warn_ran_once <- function(settings) {
+  if (.Call(C_settings_get, settings)$test_cases <= 1) {
+    return()
+  }
+  warning(
+    "This test only ran once, as it doesn't draw anything that can vary. ",
+    "R's random numbers are the same in every test case. To vary them, start the test ",
+    "with `set.seed(tc$draw(gs_seeds()))`, or draw them with a generator such as ",
+    "`gs_normal()`.",
+    call. = FALSE
+  )
+}
+
 # hegel_run_error_kind_t in src/hegel.h.
 stop_run_error <- function(result) {
   class <- switch(
@@ -430,8 +450,10 @@ rng <- new.env(parent = emptyenv())
 
 # Most tests don't use random numbers, and checking is quicker than setting them.
 reset_rng <- function() {
-  if (!identical(globalenv()$.Random.seed, rng$first)) set.seed(1L)
+  if (used_rng()) set.seed(1L)
 }
+
+used_rng <- function() !identical(globalenv()$.Random.seed, rng$first)
 
 # ---- Explicit test cases -----------------------------------------------------
 

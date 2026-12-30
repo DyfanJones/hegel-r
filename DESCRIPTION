@@ -17,6 +17,8 @@ License: MIT + file LICENSE
 URL: https://dyfanjones.github.io/hegel-r/, https://github.com/DyfanJones/hegel-r
 BugReports: https://github.com/DyfanJones/hegel-r/issues
 Depends: R (>= 4.1.0)
+Imports:
+    stats
 Suggests:
     hms,
     litedown,

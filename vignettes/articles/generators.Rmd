@@ -17,6 +17,7 @@ function needs. The [reference](../reference/index.html) lists every generator.
 | A vector | `gs_vectors(gs_integers())` |
 | A list | `gs_lists(gs_text())`, or `gs_tuples(a = ..., b = ...)` for fixed elements |
 | One of a few choices | `gs_sampled_from(c("left", "right"))` |
+| Numbers with a distribution, or a random seed | `gs_normal()`, `gs_gamma()`, `gs_beta()`, `gs_seeds()` |
 | Dates, times and factors | `gs_dates()`, `gs_datetimes()`, `gs_factors()` |
 | Times of day, and lengths of time | `gs_times()`, `gs_durations()` |
 | A data frame | `gs_data_frames(id = ..., value = ...)` |
@@ -136,5 +137,22 @@ If you want an object with options that others can inspect, see `new_generator()
 hegel shrinks towards simple values: zero, empty, and the first choice. So put the
 simplest option first in `gs_sampled_from()` and `gs_one_of()`.
 
-Make every random choice with a generator too. `runif()` and `sample()` work inside a
-test, and give the same numbers each time, but hegel can't shrink them.
+Make every random choice with a generator too. hegel can't shrink numbers from `rnorm()` or
+`sample()`, and they are the same in every test case.
+
+## Code that uses random numbers
+
+If the code you are testing uses random numbers, draw the seed. Each test case then gets
+different numbers, and a failure still repeats exactly.
+
+```{r}
+hegel_test(function(tc) {
+  set.seed(tc$draw(gs_seeds()))
+  x <- sample(10)
+  stopifnot(identical(sort(x), 1:10))
+})
+```
+
+For realistic inputs, use `gs_normal()`, `gs_gamma()` or `gs_beta()`. They rarely give
+extreme values, so `gs_doubles()` is better at finding bugs in general. Hegel also uses some
+values again on purpose, so to check a statistic, such as a mean, use a seed and `rnorm()`.
