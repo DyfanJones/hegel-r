@@ -99,9 +99,7 @@ hegel_stateful <- function(
     finish = if (!is.null(finish)) as_step(finish, "finish"),
     steps = steps
   )
-  if (!is_whole(steps) || steps < 1) {
-    invalid_argument("`steps` must be a whole number that is at least 1.")
-  }
+  check_whole(steps, "steps", 1)
   machine$names <- enc2utf8(names(machine$actions))
   machine$weights <- check_weights(weights, names(machine$actions))
   ran <- new.env(parent = emptyenv())
@@ -143,13 +141,7 @@ check_weights <- function(weights, actions) {
 }
 
 as_steps <- function(x, arg) {
-  if (
-    !is.list(x) ||
-      !length(x) ||
-      is.null(names(x)) ||
-      !all(nzchar(names(x))) ||
-      anyDuplicated(names(x))
-  ) {
+  if (!is.list(x) || !length(x) || !has_unique_names(x)) {
     invalid_argument(
       "`",
       arg,
@@ -256,14 +248,13 @@ run_machine <- function(machine, tc, ran) {
   }
 }
 
-# While it looks for the smallest failure, Hegel can run the same few actions thousands of
-# times. Each failure is slow in testthat, as it records a backtrace. If the actions don't
-# draw anything, the same ones should always do the same, so once they have failed often
-# enough, give that failure again without running the last one.
+# While it shrinks, Hegel can run the same few actions thousands of times, and testthat makes
+# each failure slow. Actions that don't draw anything should do the same every time. So once
+# they have failed this often, give that failure again without running the last one.
 #
-# Hegel checks early on whether a failure happens every time, so wait until it has. If
-# actions that failed ever pass, stop doing this for the rest of the run. A case that will
-# be shown is always run too.
+# Hegel checks early on that a failure happens every time, so this must be late enough not
+# to get in the way. If actions that failed ever pass, stop doing this for the rest of the
+# run. A case that will be shown is always run too.
 KNOWN_AFTER <- 50L
 
 repeat_failure <- function(tc) {
@@ -273,9 +264,7 @@ repeat_failure <- function(tc) {
   }
   known <- state$known[[path_key(state$path)]]
   if (!is.null(known) && known$times >= KNOWN_AFTER) {
-    signal <- case_signal("hegel_known_failure")
-    signal$result <- known$result
-    stop(signal)
+    stop(case_signal("hegel_known_failure", result = known$result))
   }
 }
 
@@ -292,7 +281,7 @@ remember_failure <- function(tc, result) {
   )
 }
 
-# These actions didn't fail this time.
+# If these actions failed before, they don't always do the same.
 remember_pass <- function(tc) {
   state <- tc$state
   if (state$drew || state$varies || !length(state$known)) {

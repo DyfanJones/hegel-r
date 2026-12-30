@@ -1,3 +1,18 @@
+# Names for draws, from the test's source.
+
+# Calls that can run their arguments more than once.
+REPEATS <- c(
+  "for",
+  "while",
+  "repeat",
+  "function",
+  "lapply",
+  "sapply",
+  "vapply",
+  "replicate",
+  "Map"
+)
+
 # Find `x <- tc$draw(...)` in the test's source. A draw that can run more than
 # once, or whose variable is assigned by several draws, gets a numbered name.
 find_draws <- function(test_fn) {
@@ -25,13 +40,14 @@ find_draws <- function(test_fn) {
       return()
     }
     head <- if (is.name(e[[1L]])) as.character(e[[1L]]) else ""
-    if (head %in% c("<-", "=") && length(e) == 3L && is_draw(e[[3L]])) {
-      name <- if (is.name(e[[2L]])) as.character(e[[2L]])
-      if (!is.null(name)) return(add(name, e[[3L]], repeatable, branch, srcref))
-    }
-    # In `x <- f(tc$draw(g))`, x isn't what was drawn, so it can't have that name.
     if (head %in% c("<-", "=") && length(e) == 3L && is.name(e[[2L]])) {
-      return(walk(e[[3L]], repeatable, branch, srcref, as.character(e[[2L]])))
+      name <- as.character(e[[2L]])
+      value <- e[[3L]]
+      if (is_draw(value)) {
+        return(add(name, value, repeatable, branch, srcref))
+      }
+      # In `x <- f(tc$draw(g))`, x isn't what was drawn, so it can't have that name.
+      return(walk(value, repeatable, branch, srcref, name))
     }
     if (is_draw(e) && !is.null(target)) {
       add("draw", e, TRUE, branch, srcref, target)
@@ -40,19 +56,7 @@ find_draws <- function(test_fn) {
       target <- NULL
     }
     refs <- attr(e, "srcref")
-    repeatable <- repeatable ||
-      head %in%
-        c(
-          "for",
-          "while",
-          "repeat",
-          "function",
-          "lapply",
-          "sapply",
-          "vapply",
-          "replicate",
-          "Map"
-        )
+    repeatable <- repeatable || head %in% REPEATS
     branch <- branch || head %in% c("if", "switch", "&&", "||")
     for (i in seq_along(e)) {
       # An empty argument, as in x[1, ], can't be passed on.
@@ -116,5 +120,5 @@ display_name <- function(state, draw) {
     name <- shown
   }
   state$taken <- c(state$taken, name)
-  if (make.names(name) == name) name else paste0("`", name, "`")
+  backtick(name)
 }

@@ -34,9 +34,8 @@
 #' })
 NULL
 
-# One object serves a whole run, as making its functions for every test case is
-# slow. For each case, C_next_case() sets `handle` and `wants_output`, and
-# reset_test_case() clears the rest:
+# One object serves a whole run, as making it is slow. For each case, C_next_case() sets
+# `handle` and `wants_output`, and reset_test_case() clears the rest, which is in `state`:
 #   depth                 how many draws are in progress. Only the outermost is shown.
 #   draws                 draws found in the test's source
 #   taken, counts, used   names of draws so far. See display_name().
@@ -53,12 +52,7 @@ new_test_case <- function(draws = NULL, explicit = NULL) {
   tc$wants_output <- !is.null(explicit)
 
   add_note <- function(text) {
-    if (nzchar(state$indent)) {
-      text <- paste0(
-        state$indent,
-        gsub("\n", paste0("\n", state$indent), text, fixed = TRUE)
-      )
-    }
+    text <- indent(text, state$indent)
     if (is.null(explicit)) {
       .Call(C_note, tc$handle, enc2utf8(text))
     } else {

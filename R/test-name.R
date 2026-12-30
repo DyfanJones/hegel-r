@@ -1,6 +1,5 @@
-# Which test a run belongs to. The engine uses the name to give each test its own
-# inputs when they are fixed, and to find failures it has saved. The place goes in
-# its run logs.
+# Which test a run belongs to. The engine uses the name to give each test inputs of its own
+# when they are fixed, and to find failures it has saved. The place goes in its run logs.
 
 # Only the first of these runs in a test has its plain name. Later ones are numbered.
 last_test <- new.env(parent = emptyenv())
@@ -45,24 +44,7 @@ find_test <- function() {
   tests <- before[vapply(functions[before], is_testthat_test, NA)]
   if (length(tests)) {
     frame <- max(tests)
-    name <- vapply(
-      tests,
-      function(i) {
-        text <- get0(names(formals(functions[[i]]))[[1L]], frames[[i]])
-        if (is.character(text) && length(text) == 1L) text else ""
-      },
-      ""
-    )
-    # Some versions of testthat put describe()'s text in it()'s already.
-    text <- ""
-    for (part in enc2utf8(name)) {
-      text <- if (!nzchar(text) || startsWith(part, text)) {
-        part
-      } else {
-        paste0(text, ": ", part)
-      }
-    }
-    name <- text
+    name <- test_description(functions[tests], frames[tests])
     # Not the line in a helper that the test calls.
     place <- find_place(calls[seq(frame + 1L, run)])
   } else {
@@ -80,20 +62,36 @@ find_test <- function() {
     frame <- NULL
   }
 
-  n <- 1L
-  if (!is.null(frame)) {
-    if (identical(last_test$frame, frames[[frame]])) {
-      n <- last_test$n + 1L
-    }
-    last_test$frame <- frames[[frame]]
-    last_test$n <- n
-  }
+  n <- if (is.null(frame)) 1L else count_run(frames[[frame]])
   if (n > 1L) {
     name <- paste0(name, " #", n)
   }
   # Without the folder, so that the key is the same on every machine.
   key <- paste0(basename(place$file), "::", name)
   list(key = key, name = name, file = place$file, line = place$line)
+}
+
+# The text given to each of these calls, from the outermost in, as one name.
+test_description <- function(functions, frames) {
+  out <- ""
+  for (i in seq_along(functions)) {
+    text <- get0(names(formals(functions[[i]]))[[1L]], frames[[i]])
+    text <- if (is.character(text) && length(text) == 1L) enc2utf8(text) else ""
+    # Some versions of testthat put describe()'s text in it()'s already.
+    out <- if (!nzchar(out) || startsWith(text, out)) {
+      text
+    } else {
+      paste0(out, ": ", text)
+    }
+  }
+  out
+}
+
+# Whether this is the first run in a test, the second, and so on.
+count_run <- function(frame) {
+  last_test$n <- if (identical(last_test$frame, frame)) last_test$n + 1L else 1L
+  last_test$frame <- frame
+  last_test$n
 }
 
 # test_that(), describe() or it(). describe() makes an it() of its own, so there is no

@@ -1,9 +1,19 @@
-# Write a value as R code, so that it can be pasted back into R.
+# Write a value as R code, so that it can be pasted back into R. Types that deparse()
+# writes as their internals, such as structure(20454, class = "Date"), have code of our
+# own. That is only used if it gives the same value.
 format_value <- function(x) {
-  # Our own version for types that deparse() writes as their internals, such as
-  # structure(20454, class = "Date"). It is only used if it gives the same value.
-  code <- tryCatch(readable_code(x), error = function(e) NULL)
-  if (is.null(code)) plain_code(without_pointer(x)) else code
+  x <- without_pointer(x)
+  code <- tryCatch(
+    {
+      code <- if (is.object(x)) object_code(x) else bare_code(x)
+      if (!is.null(code) && same_value(without_pointer(read_code(code)), x)) {
+        code
+      }
+    },
+    # Such as when the code needs a package that isn't installed.
+    error = function(e) NULL
+  )
+  if (is.null(code)) plain_code(x) else code
 }
 
 plain_code <- function(x) {
@@ -17,147 +27,159 @@ plain_code <- function(x) {
   paste(deparse(x, control = control), collapse = "\n  ")
 }
 
-readable_code <- function(x) {
-  code <- if (
+# These give NULL to leave it to deparse().
+bare_code <- function(x) {
+  nms <- names(x)
+  others <- setdiff(names(attributes(x)), "names")
+  if (
     (is.character(x) || is.list(x)) &&
-      !is.object(x) &&
       length(x) &&
-      !is.null(names(x)) &&
-      all(names(x) %in% "")
+      !is.null(nms) &&
+      all(nms %in% "")
   ) {
     # c() and list() can't give names that are all empty.
     sprintf(
       "structure(%s, names = %s)",
       format_value(unname(x)),
-      plain_code(names(x))
+      plain_code(nms)
     )
-  } else if (
-    is.atomic(x) &&
-      !is.object(x) &&
-      identical(names(attributes(x)), "dim") &&
-      length(dim(x)) == 2L
-  ) {
+  } else if (is.atomic(x) && identical(others, "dim") && length(dim(x)) == 2L) {
     sprintf(
       "matrix(%s, nrow = %d, ncol = %d)",
       format_value(as.vector(x)),
       nrow(x),
       ncol(x)
     )
-  } else if (
-    is.character(x) && !is.object(x) && all(names(attributes(x)) %in% "names")
-  ) {
+  } else if (length(others)) {
+    NULL
+  } else if (is.character(x)) {
     text_code(x)
-  } else if (
-    is.double(x) &&
-      !is.object(x) &&
-      all(names(attributes(x)) %in% "names") &&
-      (.Machine$double.xmax %in%
-        abs(x) ||
-        !is_close(read_code(plain_code(x)), x))
-  ) {
+  } else if (is.double(x)) {
     number_code(x)
-  } else if (
-    is.list(x) &&
-      !is.object(x) &&
-      length(x) &&
-      all(names(attributes(x)) %in% "names")
-  ) {
+  } else if (is.list(x) && length(x)) {
     list_code(x)
-  } else if (identical(class(x), "Date")) {
-    sprintf("as.Date(%s)", plain_code(iso_date(as.POSIXlt(x))))
-  } else if (
-    identical(class(x), c("POSIXct", "POSIXt")) &&
-      is.character(attr(x, "tzone"))
-  ) {
-    lt <- as.POSIXlt(x)
-    time <- sprintf(
-      "%s %02d:%02d:%02d",
-      iso_date(lt),
-      lt$hour,
-      lt$min,
-      as.integer(lt$sec)
-    )
-    time[is.na(x)] <- NA
-    sprintf(
-      "as.POSIXct(%s, tz = %s)",
-      plain_code(time),
-      plain_code(attr(x, "tzone"))
-    )
-  } else if (identical(class(x), c("hms", "difftime"))) {
-    # Only used if hms is installed, as this code is run to check it.
-    s <- as.double(x)
-    if (all(is.na(s) | s == floor(s))) {
-      time <- sprintf(
-        "%02.0f:%02.0f:%02.0f",
-        s %/% 3600,
-        s %/% 60 %% 60,
-        s %% 60
-      )
-      time[is.na(s)] <- NA
-      sprintf("hms::as_hms(%s)", plain_code(time))
-    } else {
-      # as_hms() loses a little when it reads part of a second.
-      sprintf("hms::hms(%s)", plain_code(s))
-    }
-  } else if (identical(class(x), "difftime")) {
-    sprintf(
+  }
+}
+
+object_code <- function(x) {
+  if (is.factor(x)) {
+    return(factor_code(x))
+  }
+  switch(
+    paste(class(x), collapse = "/"),
+    "Date" = sprintf("as.Date(%s)", plain_code(iso_date(as.POSIXlt(x)))),
+    "POSIXct/POSIXt" = datetime_code(x),
+    "hms/difftime" = time_code(x),
+    "difftime" = sprintf(
       "as.difftime(%s, units = %s)",
       plain_code(as.double(x)),
       plain_code(units(x))
-    )
-  } else if (is.factor(x)) {
-    sprintf(
-      "factor(%s, levels = %s%s)",
-      plain_code(as.character(x)),
-      plain_code(levels(x)),
-      if (is.ordered(x)) ", ordered = TRUE" else ""
-    )
-  } else if (identical(class(x), "data.frame") && length(x) == 0L) {
-    if (nrow(x) == 0L) {
-      "data.frame()"
-    } else {
-      sprintf("data.frame(row.names = 1:%d)", nrow(x))
-    }
-  } else if (
-    identical(class(x), "data.frame") &&
-      any(vapply(x, function(v) is.list(v) || length(dim(v)) > 0L, NA))
-  ) {
-    # data.frame() would split up a column that is a list, a matrix or a data frame.
-    sprintf(
-      "structure(%s, class = \"data.frame\", row.names = %s)",
-      list_code(as.list(x)),
-      plain_code(attr(x, "row.names"))
-    )
-  } else if (identical(class(x), "data.frame")) {
-    columns_code("data.frame", x, check_names = TRUE)
-  } else if (identical(class(x), c("tbl_df", "tbl", "data.frame"))) {
-    # Only used if the package is installed, as this code is run to check it.
-    if (length(x)) {
+    ),
+    "data.frame" = data_frame_code(x),
+    "tbl_df/tbl/data.frame" = if (length(x)) {
       columns_code("tibble::tibble", x)
     } else {
       sprintf("tibble::tibble(.rows = %d)", nrow(x))
-    }
-  } else if (identical(class(x), c("data.table", "data.frame"))) {
-    columns_code("data.table::data.table", x)
-  }
-  if (is.null(code)) {
+    },
+    "data.table/data.frame" = columns_code("data.table::data.table", x)
+  )
+}
+
+factor_code <- function(x) {
+  sprintf(
+    "factor(%s, levels = %s%s)",
+    plain_code(as.character(x)),
+    plain_code(levels(x)),
+    if (is.ordered(x)) ", ordered = TRUE" else ""
+  )
+}
+
+datetime_code <- function(x) {
+  tz <- attr(x, "tzone")
+  if (!is.character(tz)) {
     return(NULL)
   }
-  if (same_value(without_pointer(read_code(code)), without_pointer(x))) {
-    code
+  lt <- as.POSIXlt(x)
+  time <- sprintf(
+    "%s %02d:%02d:%02d",
+    iso_date(lt),
+    lt$hour,
+    lt$min,
+    as.integer(lt$sec)
+  )
+  time[is.na(x)] <- NA
+  sprintf("as.POSIXct(%s, tz = %s)", plain_code(time), plain_code(tz))
+}
+
+iso_date <- function(lt) {
+  out <- sprintf(
+    "%04d-%02d-%02d",
+    as.integer(lt$year + 1900),
+    as.integer(lt$mon + 1L),
+    as.integer(lt$mday)
+  )
+  out[is.na(lt)] <- NA
+  out
+}
+
+time_code <- function(x) {
+  s <- as.double(x)
+  if (!all(is.na(s) | s == floor(s))) {
+    # as_hms() loses a little when it reads part of a second.
+    return(sprintf("hms::hms(%s)", plain_code(s)))
   }
+  time <- sprintf(
+    "%02.0f:%02.0f:%02.0f",
+    s %/% 3600,
+    s %/% 60 %% 60,
+    s %% 60
+  )
+  time[is.na(s)] <- NA
+  sprintf("hms::as_hms(%s)", plain_code(time))
+}
+
+data_frame_code <- function(x) {
+  if (length(x) == 0L) {
+    return(
+      if (nrow(x) == 0L) {
+        "data.frame()"
+      } else {
+        sprintf("data.frame(row.names = 1:%d)", nrow(x))
+      }
+    )
+  }
+  # data.frame() would split up a column that is a list, a matrix or a data frame.
+  if (any(vapply(x, function(v) is.list(v) || length(dim(v)) > 0L, NA))) {
+    return(sprintf(
+      "structure(%s, class = \"data.frame\", row.names = %s)",
+      list_code(as.list(x)),
+      plain_code(attr(x, "row.names"))
+    ))
+  }
+  columns_code("data.frame", x, check_names = TRUE)
 }
 
 # A call to `fn` with an argument for each column.
 columns_code <- function(fn, x, check_names = FALSE) {
-  columns <- gsub("\n", "\n  ", vapply(x, format_value, ""), fixed = TRUE)
-  syntactic <- make.names(names(x)) == names(x)
-  names <- ifelse(syntactic, names(x), paste0("`", names(x), "`"))
-  lines <- c(
-    paste(names, "=", columns),
-    if (check_names && !all(syntactic)) "check.names = FALSE"
+  names <- backtick(names(x))
+  args <- c(
+    paste(names, "=", vapply(x, format_value, "")),
+    if (check_names && !identical(names, names(x))) "check.names = FALSE"
   )
-  paste0(fn, "(\n", paste0("  ", lines, collapse = ",\n"), "\n)")
+  call_code(fn, args)
+}
+
+# With each argument on its own line.
+call_code <- function(fn, args) {
+  paste0(fn, "(\n", paste0(indent(args), collapse = ",\n"), "\n)")
+}
+
+indent <- function(text, by = "  ") {
+  paste0(by, gsub("\n", paste0("\n", by), text, fixed = TRUE))
+}
+
+backtick <- function(names) {
+  ifelse(make.names(names) == names, names, paste0("`", names, "`"))
 }
 
 # A data.table has a pointer to itself, which can't be written as code. It works without.
@@ -174,9 +196,9 @@ same_value <- function(x, y) {
     (!is.character(x) || identical(Encoding(x), Encoding(y)))
 }
 
-# On ARM, R can be out by a rounding error when it reads a number with 17 digits, so allow
-# for that in each number. all.equal() looks at the average difference instead, which goes
-# wrong when the numbers are so large that their sum is Inf.
+# On ARM, R can make a rounding error when it reads a number with 17 digits, so allow for
+# one in each number. all.equal() can't do this, as it uses the average difference, which
+# can be Inf.
 is_close <- function(x, y) {
   if (!(is.double(x) && is.double(y)) && !(is.list(x) && is.list(y))) {
     return(isTRUE(all.equal(x, y, check.environment = FALSE)))
@@ -206,12 +228,17 @@ read_code <- function(code) {
   eval(parse(text = code, keep.source = FALSE), baseenv())
 }
 
-# Numbers that R may not read back from their digits. On ARM, it reads the largest number
-# as Inf, and on Windows it also writes the last digit wrong. Hegel often tries that one,
-# so write its name. It can be wrong about very small numbers too. Those are written in
-# hexadecimal, which is exact, but only if they need it. On Windows, R can't read the
-# smallest of all that way, so they are multiples of the smallest there is.
+# Numbers that R may not read back from their digits:
+# * The largest number. ARM reads it as Inf, and Windows writes its last digit wrong. Hegel
+#   often tries it, so write its name.
+# * Very small numbers. Write them in hexadecimal, which is exact. Windows can't read the
+#   smallest that way, so write those as a multiple of the smallest number there is.
 number_code <- function(x) {
+  if (
+    !.Machine$double.xmax %in% abs(x) && is_close(read_code(plain_code(x)), x)
+  ) {
+    return(NULL)
+  }
   codes <- vapply(
     unname(x),
     function(number) {
@@ -230,15 +257,20 @@ number_code <- function(x) {
     },
     ""
   )
-  if (length(codes) == 1L && is.null(names(x))) {
-    return(codes)
-  }
-  sprintf("c(%s)", paste0(name_codes(x), codes, collapse = ", "))
+  join_codes(x, codes)
 }
 
-# Text that deparse() doesn't write well: strings in Latin-1, which would paste back
-# as UTF-8, characters that look like nothing or like a space, and anything beyond
-# ASCII when R isn't running in UTF-8.
+# Code for each element of a vector, as one piece of code.
+join_codes <- function(x, codes) {
+  if (length(codes) == 1L && is.null(names(x))) {
+    codes
+  } else {
+    sprintf("c(%s)", paste0(name_codes(x), codes, collapse = ", "))
+  }
+}
+
+# Text that deparse() doesn't write well: Latin-1, which would paste back as UTF-8,
+# characters that can't be seen, and anything beyond ASCII when R isn't running in UTF-8.
 text_code <- function(x) {
   if (all(is.na(x) | !grepl("[^ -~]", enc2utf8(x), perl = TRUE))) {
     return(NULL)
@@ -246,24 +278,18 @@ text_code <- function(x) {
   codes <- vapply(enc2utf8(x), quote_text, "", USE.NAMES = FALSE)
   latin1 <- Encoding(x) == "latin1"
   codes[latin1] <- sprintf('iconv(%s, "UTF-8", "latin1")', codes[latin1])
-  if (length(codes) == 1L && is.null(names(x))) {
-    return(codes)
-  }
-  sprintf("c(%s)", paste0(name_codes(x), codes, collapse = ", "))
+  join_codes(x, codes)
 }
 
-# Elements in the same way as other values. On one line if they fit.
+# On one line if it fits.
 list_code <- function(x) {
   codes <- paste0(name_codes(x), vapply(x, format_value, "", USE.NAMES = FALSE))
   one_line <- sprintf("list(%s)", paste(codes, collapse = ", "))
   if (nchar(one_line) <= 80L && !any(grepl("\n", codes, fixed = TRUE))) {
-    return(one_line)
+    one_line
+  } else {
+    call_code("list", codes)
   }
-  paste0(
-    "list(\n",
-    paste0("  ", gsub("\n", "\n  ", codes, fixed = TRUE), collapse = ",\n"),
-    "\n)"
-  )
 }
 
 # `name = ` for each element, or nothing for one without a name.
@@ -309,15 +335,4 @@ quote_text <- function(s) {
   simple <- chars %in% names(known)
   out[simple] <- known[chars[simple]]
   paste0("\"", paste(out, collapse = ""), "\"")
-}
-
-iso_date <- function(lt) {
-  out <- sprintf(
-    "%04d-%02d-%02d",
-    as.integer(lt$year + 1900),
-    as.integer(lt$mon + 1L),
-    as.integer(lt$mday)
-  )
-  out[is.na(lt)] <- NA
-  out
 }
