@@ -211,8 +211,9 @@ check_elements <- function(x, allow_empty = TRUE) {
   ok <- if (is.object(x)) {
     inherits(x, c("factor", "Date", "POSIXct", "difftime"))
   } else {
-    is.vector(x) ||
-      (is.atomic(x) && !is.null(x) || is.list(x)) && is.null(dim(x))
+    (is.atomic(x) || is.list(x) || is.expression(x)) &&
+      !is.null(x) &&
+      is.null(dim(x))
   }
   if (!ok) {
     invalid_argument("`elements` must be a vector or list.")

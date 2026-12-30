@@ -13,6 +13,20 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)
 `src/rust` is a one-line crate that builds `hegeltest-c` as a static library. We
 maintain no Rust of our own.
 
+| Files | What they do |
+|---|---|
+| `R/hegel-test.R`, `R/stateful.R` | The two kinds of test |
+| `R/runner.R`, `R/failures.R`, `R/explicit.R`, `R/rng.R` | Run the test function, and report what happened |
+| `R/test-case.R`, `R/draw-names.R`, `R/test-name.R` | The `tc` object, and names for draws and tests |
+| `R/format-value.R` | Write values as R code |
+| `R/generator.R` | What a generator is, and how R asks C to draw |
+| `R/gs-*.R` | The generators, with a file for each help page |
+| `R/settings.R`, `R/validate.R`, `R/conditions.R` | Settings, argument checks and errors |
+
+To add a generator that C can draw, add its kind to `KINDS` in `R/generator.R`, and to
+`draw_kind_t`, `kind_types` and `draw_element()` in `src/bridge.c`. For others, a
+`do_draw()` method is enough.
+
 ## Decisions
 
 **Plain C, not extendr or savvy.** libhegel already has a C API. A Rust binding
@@ -53,7 +67,7 @@ line.
 
 **Output goes through the engine.** Drawn values and notes are sent with
 `hegel_note()`, and the engine decides when to show them. We don't use its pretty
-printer yet: values are printed with `deparse()`.
+printer, as it doesn't write R code.
 
 **The engine's output is stored, then shown.** It calls back from inside its own
 calls, where using R's API could `longjmp` across Rust. The callback only copies
@@ -166,14 +180,18 @@ header diff.
 
 ## Before CRAN
 
+This can wait until Hegel reaches 1.0, as it can still change in ways that affect our users.
+
 - [ ] Run `tools/vendor.sh` so the source package builds offline (about 6.5 MB;
       CRAN prefers under 10 MB)
-- [ ] Check the Rust version on CRAN's machines (Hegel needs 1.86)
+- [x] Check the Rust version on CRAN's machines (Hegel needs 1.86). In December 2026 the
+      oldest was 1.91.1
 - [ ] Credit the authors of all vendored crates in `DESCRIPTION`
 - [ ] Explain the `abort`/`exit` symbols, which come from Rust's standard library
 - [ ] Mention the one valgrind report, an invalid read inside the `rustix` crate as it
       looks up the system clock. It isn't in our code and looks like a false positive
-- [ ] Check that the name `hegel` is free, and that the Hegel team are happy with it
+- [x] Check that the name `hegel` is free
+- [ ] Check that the Hegel team are happy with the name
 
 ## Not here yet
 

@@ -1,18 +1,18 @@
+# The lines shown for a test that ends with stop("END").
+shown_in <- function(fn, ...) {
+  msg <- failure_message(fn, print_blob = FALSE, ...)
+  strsplit(sub("\nEND$", "", msg), "\n")[[1]]
+}
+# The same for a function that doesn't fail. Its draws aren't named after variables, as
+# hegel only sees the source of the function around it.
 shown <- function(f, ...) {
-  msg <- failure_message(
+  shown_in(
     function(tc) {
       f(tc)
       stop("END")
     },
-    print_blob = FALSE,
     ...
   )
-  strsplit(sub("\nEND$", "", msg), "\n")[[1]]
-}
-# Report draws for a function whose own source has the draws.
-shown_in <- function(fn) {
-  msg <- failure_message(fn, print_blob = FALSE)
-  strsplit(sub("\nEND$", "", msg), "\n")[[1]]
 }
 
 test_that("draws are named after their variables", {

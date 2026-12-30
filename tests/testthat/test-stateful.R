@@ -1,13 +1,3 @@
-stateful_failure <- function(...) {
-  e <- tryCatch(
-    hegel_stateful(..., seed = 1, print_blob = FALSE),
-    error = identity
-  )
-  if (!inherits(e, "error")) {
-    stop("The test did not fail.")
-  }
-  e
-}
 counter <- function() list(n = 0L)
 add <- function(state) state$n <- state$n + 1L
 

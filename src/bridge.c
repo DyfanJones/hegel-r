@@ -12,6 +12,7 @@
 #include <float.h>
 #include <math.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -31,6 +32,13 @@ static void check(hegel_result_t rc) {
   if (rc == HEGEL_OK) return;
   hegel_string_t err = hegel_context_last_error(ctx);
   Rf_error("libhegel error %d: %.*s", (int)rc, (int)err.len, err.data ? err.data : "");
+}
+
+/* For an error that needs something freed first, as that can clear the message. */
+#define MESSAGE_SIZE 1000
+static void copy_message(char *out) {
+  hegel_string_t err = hegel_context_last_error(ctx);
+  snprintf(out, MESSAGE_SIZE, "%.*s", (int)err.len, err.data ? err.data : "");
 }
 
 /*
@@ -73,12 +81,36 @@ static SEXP ended(hegel_result_t rc) {
   return rc == HEGEL_E_ASSUME ? Rf_install("rejected") : R_NilValue;
 }
 
+/* What to return from a call that can end the test case. */
+static SEXP finish(hegel_result_t rc, SEXP value) {
+  if (ENDED(rc)) return ended(rc);
+  check(rc);
+  return value;
+}
+
+/* Element `i` of a character vector. */
+static hegel_string_t string_at(SEXP x, R_xlen_t i) {
+  hegel_string_t out;
+  out.data = Rf_translateCharUTF8(STRING_ELT(x, i));
+  out.len = strlen(out.data);
+  return out;
+}
+
 static hegel_string_t as_hegel_string(SEXP x) {
   if (TYPEOF(x) != STRSXP || XLENGTH(x) < 1) Rf_error("Expected a string.");
-  const char *s = Rf_translateCharUTF8(STRING_ELT(x, 0));
-  hegel_string_t out;
-  out.data = s;
-  out.len = strlen(s);
+  return string_at(x, 0);
+}
+
+/* The upper end of a size, where Inf means no limit. */
+static uint64_t as_size(double x, uint64_t if_infinite) {
+  return R_FINITE(x) ? (uint64_t)x : if_infinite;
+}
+
+/* Copy to memory that R manages, so that the engine's can be freed before a call that
+ * might fail. */
+static char *copy_bytes(const void *data, size_t len) {
+  char *out = R_alloc(len + 1, 1);
+  if (len > 0) memcpy(out, data, len);
   return out;
 }
 
@@ -92,34 +124,31 @@ static void *get_ptr(SEXP x, const char *what) {
   return p;
 }
 
-static void run_finalizer(SEXP x) {
-  hegel_run_t *run = R_ExternalPtrAddr(x);
-  if (run != NULL) { hegel_run_free(ctx, run); R_ClearExternalPtr(x); }
-}
+/* Frees what a pointer holds, once. Also called directly, to free it early. */
+#define FINALIZER(name, free_fn)                                            \
+  static void name(SEXP x) {                                                \
+    void *p = R_ExternalPtrAddr(x);                                         \
+    if (p != NULL) { free_fn(ctx, p); R_ClearExternalPtr(x); }              \
+  }
 
-static void case_finalizer(SEXP x) {
-  hegel_test_case_t *tc = R_ExternalPtrAddr(x);
-  if (tc != NULL) { hegel_test_case_free(ctx, tc); R_ClearExternalPtr(x); }
-}
+FINALIZER(settings_finalizer, hegel_settings_free)
+FINALIZER(run_finalizer, hegel_run_free)
+FINALIZER(case_finalizer, hegel_test_case_free)
+FINALIZER(strgen_finalizer, hegel_string_generator_free)
+FINALIZER(grammar_finalizer, hegel_grammar_free)
+FINALIZER(coll_finalizer, hegel_collection_free)
+FINALIZER(recursion_finalizer, hegel_recursion_free)
 
-static void strgen_finalizer(SEXP x) {
-  hegel_string_generator_t *g = R_ExternalPtrAddr(x);
-  if (g != NULL) { hegel_string_generator_free(ctx, g); R_ClearExternalPtr(x); }
-}
-
-/* ---- Settings ---------------------------------------------------------- */
-
-static void settings_finalizer(SEXP x) {
-  hegel_settings_t *s = R_ExternalPtrAddr(x);
-  if (s != NULL) { hegel_settings_free(ctx, s); R_ClearExternalPtr(x); }
-}
-
+/* Made before what it will hold, so that a failed allocation can't leak that.
+ * `keep_alive` is something that must not be freed first. */
 static SEXP new_ptr(R_CFinalizer_t finalizer, SEXP keep_alive) {
   SEXP out = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, keep_alive));
   R_RegisterCFinalizerEx(out, finalizer, TRUE);
   UNPROTECT(1);
   return out;
 }
+
+/* ---- Settings ---------------------------------------------------------- */
 
 /* The engine resolves profiles, hegel.toml and HEGEL_* variables here. */
 SEXP C_settings_new(SEXP profile) {
@@ -160,20 +189,18 @@ SEXP C_settings_get(SEXP settings) {
   hegel_settings_t *s = get_ptr(settings, "settings object");
   uint64_t test_cases = 0;
   uint32_t phases = 0;
-  bool derandomize = false, print_blob = false, multiple = false;
+  bool print_blob = false, multiple = false;
   check(hegel_settings_get_test_cases(ctx, s, &test_cases));
   check(hegel_settings_get_phases(ctx, s, &phases));
-  check(hegel_settings_get_derandomize(ctx, s, &derandomize));
   check(hegel_settings_get_print_blob(ctx, s, &print_blob));
   check(hegel_settings_get_report_multiple_failures(ctx, s, &multiple));
-  const char *names[] = {"test_cases", "explicit_phase", "derandomize", "print_blob",
+  const char *names[] = {"test_cases", "explicit_phase", "print_blob",
                          "report_multiple_failures", ""};
   SEXP out = PROTECT(Rf_mkNamed(VECSXP, names));
   SET_VECTOR_ELT(out, 0, Rf_ScalarReal((double)test_cases));
   SET_VECTOR_ELT(out, 1, Rf_ScalarLogical((phases & HEGEL_PHASE_EXPLICIT) != 0));
-  SET_VECTOR_ELT(out, 2, Rf_ScalarLogical(derandomize));
-  SET_VECTOR_ELT(out, 3, Rf_ScalarLogical(print_blob));
-  SET_VECTOR_ELT(out, 4, Rf_ScalarLogical(multiple));
+  SET_VECTOR_ELT(out, 2, Rf_ScalarLogical(print_blob));
+  SET_VECTOR_ELT(out, 3, Rf_ScalarLogical(multiple));
   UNPROTECT(1);
   return out;
 }
@@ -193,7 +220,6 @@ SEXP C_set_default_profile(SEXP name) {
 
 /* blob: NULL to explore, or a string to replay. */
 SEXP C_run_start(SEXP settings, SEXP blob) {
-  /* Allocated first, so an allocation failure can't strand a run. */
   SEXP out = PROTECT(new_ptr(run_finalizer, R_NilValue));
   hegel_settings_t *s = get_ptr(settings, "settings object");
   hegel_run_t *run = NULL;
@@ -238,10 +264,7 @@ SEXP C_case_done(SEXP tc, SEXP status, SEXP failure) {
       Rf_error("A failure needs an origin, a summary and details.");
     }
     hegel_string_t part[3];
-    for (int i = 0; i < 3; i++) {
-      part[i].data = Rf_translateCharUTF8(STRING_ELT(failure, i));
-      part[i].len = strlen(part[i].data);
-    }
+    for (int i = 0; i < 3; i++) part[i] = string_at(failure, i);
     check(hegel_mark_complete(ctx, t, st, &part[0], &part[1], &part[2]));
   }
   case_finalizer(tc);
@@ -319,6 +342,7 @@ SEXP C_event(SEXP tc, SEXP label, SEXP value) {
 
 /* ---- Drawing vectors --------------------------------------------------- */
 
+/* KINDS in R/generator.R. */
 typedef enum {
   DRAW_INTEGER, DRAW_DOUBLE, DRAW_LOGICAL, DRAW_CHARACTER, DRAW_DATE, DRAW_TIMESTAMP,
   DRAW_TIME, DRAW_DURATION
@@ -428,13 +452,10 @@ SEXP C_validate_dates(SEXP min, SEXP max, SEXP masks) {
     rc = hegel_validate_date(ctx, date_from_days(Rf_asReal(min)), date_from_days(Rf_asReal(max)),
                              options);
   }
-  char msg[512] = "";
-  if (rc != HEGEL_OK) {
-    hegel_string_t err = hegel_context_last_error(ctx);
-    snprintf(msg, sizeof msg, "%.*s", (int)err.len, err.data ? err.data : "");
-  }
+  char message[MESSAGE_SIZE];
+  copy_message(message);
   if (options != NULL) hegel_date_options_free(ctx, options);
-  if (rc != HEGEL_OK) Rf_error("libhegel error %d: %s", (int)rc, msg);
+  if (rc != HEGEL_OK) Rf_error("libhegel error %d: %s", (int)rc, message);
   return R_NilValue;
 }
 
@@ -525,11 +546,9 @@ static hegel_result_t draw_element(hegel_test_case_t *tc, const element_t *e,
     hegel_owned_string_t s;
     rc = hegel_generate_string(ctx, tc, latin1 ? e->latin1 : e->strings, &s);
     if (rc != HEGEL_OK) return rc;
-    /* Copy to R-managed memory first, so mkChar failing can't leak `s`. */
     size_t len = s.len;
     const void *vmax = vmaxget();
-    char *buf = R_alloc(len + 1, 1);
-    memcpy(buf, s.data, len);
+    char *buf = copy_bytes(s.data, len);
     hegel_owned_string_free(ctx, &s);
     if (latin1) len = latin1_from_utf8(buf, len);
     SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf, (int)len, latin1 ? CE_LATIN1 : CE_UTF8));
@@ -606,8 +625,7 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
   hegel_result_t rc = read_element(&e, &options, kind, min, max, flags, p, strings);
   if (rc == HEGEL_OK && !Rf_isNull(label)) rc = hegel_start_span(ctx, tc, as_label(label));
   R_xlen_t lo = (R_xlen_t)REAL(size)[0];
-  /* Inf means no upper bound. */
-  R_xlen_t hi = R_FINITE(REAL(size)[1]) ? (R_xlen_t)REAL(size)[1] : R_XLEN_T_MAX;
+  R_xlen_t hi = (R_xlen_t)as_size(REAL(size)[1], R_XLEN_T_MAX);
 
   PROTECT_INDEX ipx;
   R_xlen_t cap = lo > 8 ? lo : (hi < 8 ? hi : 8), n = 0;
@@ -621,8 +639,7 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
     for (; n < lo && rc == HEGEL_OK; n++) rc = draw_element(tc, &e, out, n);
   } else {
     hegel_collection_t *coll = NULL;
-    rc = hegel_new_collection(ctx, tc, (uint64_t)lo,
-                              hi == R_XLEN_T_MAX ? UINT64_MAX : (uint64_t)hi, &coll);
+    rc = hegel_new_collection(ctx, tc, (uint64_t)lo, as_size(REAL(size)[1], UINT64_MAX), &coll);
     while (rc == HEGEL_OK) {
       bool more = false;
       rc = hegel_collection_more(ctx, tc, coll, &more);
@@ -636,10 +653,8 @@ SEXP C_draw_vector(SEXP tc_, SEXP kind, SEXP min, SEXP max, SEXP size,
       if (rc == HEGEL_OK) rc = hegel_stop_span(ctx, tc, false);
       if (rc == HEGEL_OK) n++;
     }
-    if (coll != NULL) {
-      /* Freeing would clear the error message, so only free on success/stop. */
-      if (rc == HEGEL_OK || ENDED(rc)) hegel_collection_free(ctx, coll);
-    }
+    /* Freeing would clear the error message, so only free on success or a stop. */
+    if (coll != NULL && (rc == HEGEL_OK || ENDED(rc))) hegel_collection_free(ctx, coll);
   }
   if (rc == HEGEL_OK && !Rf_isNull(label)) rc = hegel_stop_span(ctx, tc, false);
   if (options != NULL && (rc == HEGEL_OK || ENDED(rc))) hegel_date_options_free(ctx, options);
@@ -674,7 +689,7 @@ static bool same_element(SEXP x, R_xlen_t i, R_xlen_t j) {
 SEXP C_draw_rows(SEXP tc_, SEXP columns, SEXP size, SEXP unique, SEXP row_label) {
   hegel_test_case_t *tc = get_ptr(tc_, "test case");
   R_xlen_t ncol = XLENGTH(columns);
-  R_xlen_t hi = R_FINITE(REAL(size)[1]) ? (R_xlen_t)REAL(size)[1] : R_XLEN_T_MAX;
+  R_xlen_t hi = (R_xlen_t)as_size(REAL(size)[1], R_XLEN_T_MAX);
   R_xlen_t cap = hi < 8 ? hi : 8, n = 0;
 
   SEXP out = PROTECT(Rf_allocVector(VECSXP, ncol));
@@ -697,7 +712,7 @@ SEXP C_draw_rows(SEXP tc_, SEXP columns, SEXP size, SEXP unique, SEXP row_label)
   hegel_collection_t *coll = NULL;
   if (rc == HEGEL_OK) {
     rc = hegel_new_collection(ctx, tc, (uint64_t)REAL(size)[0],
-                              hi == R_XLEN_T_MAX ? UINT64_MAX : (uint64_t)hi, &coll);
+                              as_size(REAL(size)[1], UINT64_MAX), &coll);
   }
   while (rc == HEGEL_OK) {
     bool more = false;
@@ -744,15 +759,9 @@ SEXP C_draw_rows(SEXP tc_, SEXP columns, SEXP size, SEXP unique, SEXP row_label)
   return out;
 }
 
-/* A collection driven from R, for lists of arbitrary generators. */
-static void coll_finalizer(SEXP x) {
-  hegel_collection_t *c = R_ExternalPtrAddr(x);
-  if (c != NULL) { hegel_collection_free(ctx, c); R_ClearExternalPtr(x); }
-}
+/* ---- Collections ------------------------------------------------------- */
 
-static uint64_t as_size(double x, uint64_t if_infinite) {
-  return R_FINITE(x) ? (uint64_t)x : if_infinite;
-}
+/* A collection driven from R, for lists of arbitrary generators. */
 
 SEXP C_collection_new(SEXP tc, SEXP size) {
   hegel_test_case_t *t = get_ptr(tc, "test case");
@@ -760,32 +769,28 @@ SEXP C_collection_new(SEXP tc, SEXP size) {
   hegel_collection_t *c = NULL;
   hegel_result_t rc = hegel_new_collection(ctx, t, (uint64_t)REAL(size)[0],
                                            as_size(REAL(size)[1], UINT64_MAX), &c);
-  if (ENDED(rc)) { UNPROTECT(1); return ended(rc); }
-  check(rc);
   R_SetExternalPtrAddr(out, c);
   UNPROTECT(1);
-  return out;
+  return finish(rc, out);
 }
 
 SEXP C_collection_more(SEXP tc, SEXP coll) {
   bool more = false;
   hegel_result_t rc = hegel_collection_more(ctx, get_ptr(tc, "test case"),
                                             get_ptr(coll, "collection"), &more);
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return Rf_ScalarLogical(more);
+  return finish(rc, Rf_ScalarLogical(more));
 }
 
 /* Drop the last element, such as a duplicate in a unique collection. */
 SEXP C_collection_reject(SEXP tc, SEXP coll) {
   hegel_result_t rc = hegel_collection_reject(ctx, get_ptr(tc, "test case"),
                                               get_ptr(coll, "collection"), NULL);
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return Rf_ScalarLogical(TRUE);
+  return finish(rc, Rf_ScalarLogical(TRUE));
 }
 
 SEXP C_collection_free(SEXP coll) { coll_finalizer(coll); return R_NilValue; }
+
+/* ---- State machines ---------------------------------------------------- */
 
 /*
  * A state machine: the engine chooses which action R runs next.
@@ -819,16 +824,12 @@ SEXP C_machine_new(SEXP tc, SEXP names, SEXP weights, SEXP steps) {
   hegel_result_t rc =
       hegel_new_state_machine(ctx, t, 1, 1, (int64_t)Rf_asReal(steps), &m->machine);
   for (R_xlen_t i = 0; rc == HEGEL_OK && i < XLENGTH(names); i++) {
-    SEXP name = PROTECT(Rf_ScalarString(STRING_ELT(names, i)));
-    rc = hegel_state_machine_add_rule(ctx, t, m->machine, as_hegel_string(name),
+    rc = hegel_state_machine_add_rule(ctx, t, m->machine, string_at(names, i),
                                       REAL(weights)[i], &group, 1);
-    UNPROTECT(1);
   }
   if (rc == HEGEL_OK) rc = hegel_state_machine_start(ctx, t, m->machine, &workers);
   UNPROTECT(1);
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return out;
+  return finish(rc, out);
 }
 
 /* Index of the next action, from 1, or 0 when there are no more. `rejected` says
@@ -862,23 +863,18 @@ SEXP C_machine_next(SEXP tc, SEXP machine, SEXP label, SEXP rejected) {
     rc = hegel_stop_span(ctx, t, m->rejected);
     m->in_round = false;
   }
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return Rf_ScalarInteger(rule == HEGEL_STATE_MACHINE_DONE ? 0 : (int)rule + 1);
+  return finish(rc, Rf_ScalarInteger(rule == HEGEL_STATE_MACHINE_DONE ? 0 : (int)rule + 1));
 }
 
 SEXP C_machine_free(SEXP machine) { machine_finalizer(machine); return R_NilValue; }
 
+/* ---- Recursive values -------------------------------------------------- */
+
 /*
- * Recursive values. The engine decides where to branch, and when a value has grown
+ * The engine decides where to branch, and when a value has grown
  * too big and has to be started again.
  */
 #define RETRY (-1)
-
-static void recursion_finalizer(SEXP x) {
-  hegel_recursion_t *r = R_ExternalPtrAddr(x);
-  if (r != NULL) { hegel_recursion_free(ctx, r); R_ClearExternalPtr(x); }
-}
 
 SEXP C_recursion_new(SEXP tc, SEXP max_depth, SEXP max_leaves) {
   hegel_test_case_t *t = get_ptr(tc, "test case");
@@ -886,11 +882,9 @@ SEXP C_recursion_new(SEXP tc, SEXP max_depth, SEXP max_leaves) {
   hegel_recursion_t *r = NULL;
   hegel_result_t rc = hegel_new_recursion(ctx, t, (uint64_t)Rf_asReal(max_depth),
                                           (uint64_t)Rf_asReal(max_leaves), &r);
-  if (ENDED(rc)) { UNPROTECT(1); return ended(rc); }
-  check(rc);
   R_SetExternalPtrAddr(out, r);
   UNPROTECT(1);
-  return out;
+  return finish(rc, out);
 }
 
 /* What to draw at this depth: 1 for a branch, 0 for a leaf, or RETRY. */
@@ -901,9 +895,7 @@ SEXP C_recursion_step(SEXP tc, SEXP recursion, SEXP depth) {
   hegel_result_t rc = hegel_recursion_branch(ctx, t, r, (uint64_t)Rf_asInteger(depth), &branch);
   if (rc == HEGEL_OK && !branch) rc = hegel_recursion_leaf(ctx, t, r);
   if (rc == HEGEL_E_RETRY) return Rf_ScalarInteger(RETRY);
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return Rf_ScalarInteger(branch);
+  return finish(rc, Rf_ScalarInteger(branch));
 }
 
 /* The value is complete. Gives 0 to keep it, or RETRY. */
@@ -911,21 +903,19 @@ SEXP C_recursion_finish(SEXP tc, SEXP recursion) {
   hegel_result_t rc = hegel_recursion_finish(ctx, get_ptr(tc, "test case"),
                                              get_ptr(recursion, "recursive value"));
   if (rc == HEGEL_E_RETRY) return Rf_ScalarInteger(RETRY);
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return Rf_ScalarInteger(0);
+  return finish(rc, Rf_ScalarInteger(0));
 }
 
 /* Give up on an attempt that C_recursion_step() said to retry. */
 SEXP C_recursion_retry(SEXP tc, SEXP recursion) {
   hegel_result_t rc = hegel_recursion_retry(ctx, get_ptr(tc, "test case"),
                                             get_ptr(recursion, "recursive value"));
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return Rf_ScalarLogical(TRUE);
+  return finish(rc, Rf_ScalarLogical(TRUE));
 }
 
 SEXP C_recursion_free(SEXP recursion) { recursion_finalizer(recursion); return R_NilValue; }
+
+/* ---- Spans ------------------------------------------------------------- */
 
 SEXP C_label(SEXP name) {
   uint64_t label = 0;
@@ -939,16 +929,12 @@ SEXP C_label(SEXP name) {
 /* Spans tell the shrinker which draws belong together. */
 SEXP C_span_start(SEXP tc, SEXP label) {
   hegel_result_t rc = hegel_start_span(ctx, get_ptr(tc, "test case"), as_label(label));
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return Rf_ScalarLogical(TRUE);
+  return finish(rc, Rf_ScalarLogical(TRUE));
 }
 
 SEXP C_span_stop(SEXP tc, SEXP discard) {
   hegel_result_t rc = hegel_stop_span(ctx, get_ptr(tc, "test case"), Rf_asLogical(discard) == TRUE);
-  if (ENDED(rc)) return ended(rc);
-  check(rc);
-  return Rf_ScalarLogical(TRUE);
+  return finish(rc, Rf_ScalarLogical(TRUE));
 }
 
 /* ---- Strings and bytes ------------------------------------------------- */
@@ -957,10 +943,7 @@ static const hegel_string_t *as_string_array(SEXP x) {
   if (Rf_isNull(x)) return NULL; /* no restriction; an empty vector is not NULL */
   R_xlen_t n = XLENGTH(x);
   hegel_string_t *out = (hegel_string_t *)R_alloc((size_t)n + 1, sizeof *out);
-  for (R_xlen_t i = 0; i < n; i++) {
-    out[i].data = Rf_translateCharUTF8(STRING_ELT(x, i));
-    out[i].len = strlen(out[i].data);
-  }
+  for (R_xlen_t i = 0; i < n; i++) out[i] = string_at(x, i);
   return out;
 }
 
@@ -1006,11 +989,6 @@ SEXP C_net_generator(SEXP kind, SEXP max_length) {
   return out;
 }
 
-static void grammar_finalizer(SEXP x) {
-  hegel_grammar_t *g = R_ExternalPtrAddr(x);
-  if (g != NULL) { hegel_grammar_free(ctx, g); R_ClearExternalPtr(x); }
-}
-
 /* sizes: the most characters and the deepest nesting, or 0 for the defaults. */
 SEXP C_grammar_new(SEXP text, SEXP start, SEXP sizes, SEXP alphabet) {
   SEXP out = PROTECT(new_ptr(grammar_finalizer, R_NilValue));
@@ -1031,18 +1009,10 @@ SEXP C_grammar_new(SEXP text, SEXP start, SEXP sizes, SEXP alphabet) {
     rc = hegel_grammar_new(ctx, builder, Rf_isNull(start) ? NULL : &start_,
                            (uint64_t)REAL(sizes)[0], (uint32_t)REAL(sizes)[1], letters, NULL, 0, &g);
   }
-  if (builder != NULL && rc == HEGEL_OK) hegel_grammar_builder_free(ctx, builder);
-  else if (builder != NULL) {
-    /* Freeing it could clear the message, so keep that first. */
-    hegel_string_t err = hegel_context_last_error(ctx);
-    char message[1000];
-    size_t len = err.len < sizeof message - 1 ? err.len : sizeof message - 1;
-    if (err.data != NULL) memcpy(message, err.data, len); else len = 0;
-    message[len] = '\0';
-    hegel_grammar_builder_free(ctx, builder);
-    Rf_error("libhegel error %d: %s", (int)rc, message);
-  }
-  check(rc);
+  char message[MESSAGE_SIZE];
+  copy_message(message);
+  if (builder != NULL) hegel_grammar_builder_free(ctx, builder);
+  if (rc != HEGEL_OK) Rf_error("libhegel error %d: %s", (int)rc, message);
   R_SetExternalPtrAddr(out, g);
   UNPROTECT(1);
   return out;
@@ -1054,10 +1024,8 @@ SEXP C_draw_grammar(SEXP tc, SEXP grammar) {
                                              get_ptr(grammar, "grammar"), 0, &res);
   if (ENDED(rc)) return ended(rc);
   check(rc);
-  /* Via R-managed memory, so a failed allocation can't leak `res`. */
   size_t len = res.len;
-  char *buf = R_alloc(len + 1, 1);
-  if (len > 0) memcpy(buf, res.data, len);
+  char *buf = copy_bytes(res.data, len);
   hegel_owned_string_free(ctx, &res);
   return Rf_ScalarString(Rf_mkCharLenCE(buf, (int)len, CE_UTF8));
 }
@@ -1068,10 +1036,8 @@ SEXP C_draw_bytes(SEXP tc, SEXP size) {
                                            as_size(REAL(size)[1], HEGEL_MAX_SIZE_DEFAULT), &res);
   if (ENDED(rc)) return ended(rc);
   check(rc);
-  /* Via R-managed memory, so a failed allocation can't leak `res`. */
   size_t len = res.len;
-  char *buf = R_alloc(len + 1, 1);
-  if (len > 0) memcpy(buf, res.data, len);
+  char *buf = copy_bytes(res.data, len);
   hegel_generate_bytes_result_free(ctx, &res);
   SEXP out = Rf_allocVector(RAWSXP, (R_xlen_t)len);
   if (len > 0) memcpy(RAW(out), buf, len);
@@ -1110,30 +1076,52 @@ SEXP C_engine_version(void) {
 
 #define CALLDEF(name, n) {#name, (DL_FUNC)&name, n}
 static const R_CallMethodDef call_methods[] = {
-  CALLDEF(C_run_start, 2),       CALLDEF(C_run_free, 1),
-  CALLDEF(C_settings_new, 1),    CALLDEF(C_settings_set, 3),
-  CALLDEF(C_settings_get, 1),    CALLDEF(C_register_profile, 2),
+  CALLDEF(C_take_output, 0),
+  CALLDEF(C_settings_new, 1),
+  CALLDEF(C_settings_set, 3),
   CALLDEF(C_settings_set_location, 4),
-  CALLDEF(C_set_default_profile, 1), CALLDEF(C_take_output, 0),
-  CALLDEF(C_note, 2),            CALLDEF(C_target, 3),
-  CALLDEF(C_event, 3),           CALLDEF(C_label, 1),
-  CALLDEF(C_collection_reject, 2), CALLDEF(C_text_generator, 7),
-  CALLDEF(C_regex_generator, 3), CALLDEF(C_net_generator, 2),
-  CALLDEF(C_validate_dates, 3),  CALLDEF(C_validate_timestamps, 3),
-  CALLDEF(C_validate_times, 3),  CALLDEF(C_validate_durations, 3),
-  CALLDEF(C_grammar_new, 4),     CALLDEF(C_draw_grammar, 2),
-  CALLDEF(C_draw_bytes, 2),      CALLDEF(C_draw_fixed_bytes, 3),
+  CALLDEF(C_settings_get, 1),
+  CALLDEF(C_register_profile, 2),
+  CALLDEF(C_set_default_profile, 1),
+  CALLDEF(C_run_start, 2),
+  CALLDEF(C_run_free, 1),
   CALLDEF(C_next_case, 2),
-  CALLDEF(C_case_done, 3),       CALLDEF(C_run_result, 1),
-  CALLDEF(C_draw_rows, 5),       CALLDEF(C_draw_vector, 9),     CALLDEF(C_collection_new, 2),
-  CALLDEF(C_collection_more, 2), CALLDEF(C_collection_free, 1),
-  CALLDEF(C_span_start, 2),      CALLDEF(C_span_stop, 2),
-  CALLDEF(C_recursion_new, 3),   CALLDEF(C_recursion_step, 3),
-  CALLDEF(C_recursion_finish, 2), CALLDEF(C_recursion_retry, 2),
+  CALLDEF(C_case_done, 3),
+  CALLDEF(C_run_result, 1),
+  CALLDEF(C_note, 2),
+  CALLDEF(C_target, 3),
+  CALLDEF(C_event, 3),
+  CALLDEF(C_validate_dates, 3),
+  CALLDEF(C_validate_timestamps, 3),
+  CALLDEF(C_validate_times, 3),
+  CALLDEF(C_validate_durations, 3),
+  CALLDEF(C_draw_vector, 9),
+  CALLDEF(C_draw_rows, 5),
+  CALLDEF(C_collection_new, 2),
+  CALLDEF(C_collection_more, 2),
+  CALLDEF(C_collection_reject, 2),
+  CALLDEF(C_collection_free, 1),
+  CALLDEF(C_machine_new, 4),
+  CALLDEF(C_machine_next, 4),
+  CALLDEF(C_machine_free, 1),
+  CALLDEF(C_recursion_new, 3),
+  CALLDEF(C_recursion_step, 3),
+  CALLDEF(C_recursion_finish, 2),
+  CALLDEF(C_recursion_retry, 2),
   CALLDEF(C_recursion_free, 1),
-  CALLDEF(C_machine_new, 4),     CALLDEF(C_machine_next, 4),
-  CALLDEF(C_machine_free, 1),    CALLDEF(C_is_live, 1),
-  CALLDEF(C_engine_version, 0),  {NULL, NULL, 0}
+  CALLDEF(C_label, 1),
+  CALLDEF(C_span_start, 2),
+  CALLDEF(C_span_stop, 2),
+  CALLDEF(C_text_generator, 7),
+  CALLDEF(C_regex_generator, 3),
+  CALLDEF(C_net_generator, 2),
+  CALLDEF(C_grammar_new, 4),
+  CALLDEF(C_draw_grammar, 2),
+  CALLDEF(C_draw_bytes, 2),
+  CALLDEF(C_draw_fixed_bytes, 3),
+  CALLDEF(C_is_live, 1),
+  CALLDEF(C_engine_version, 0),
+  {NULL, NULL, 0}
 };
 
 void R_init_hegel(DllInfo *dll) {
