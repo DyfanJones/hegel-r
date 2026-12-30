@@ -27,7 +27,7 @@ NULL
 #' @rdname gs_numbers
 #' @export
 gs_integers <- function(min_value = NULL, max_value = NULL, allow_na = FALSE) {
-  # One less than this is how R stores NA.
+  # One less than `-limit` is how R stores NA.
   limit <- .Machine$integer.max
   min <- number_or(min_value, "min_value", -limit)
   max <- number_or(max_value, "max_value", limit)
