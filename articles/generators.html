@@ -113,46 +113,53 @@ the inputs your function needs. The <a href="../reference/index.html">reference<
 <td><code>gs_sampled_from(c("left", "right"))</code></td>
 </tr>
 <tr class="odd">
+<td>Numbers with a distribution, or a random seed</td>
+<td>
+<code><a href="../reference/gs_random.html">gs_normal()</a></code>, <code><a href="../reference/gs_random.html">gs_gamma()</a></code>,
+<code><a href="../reference/gs_random.html">gs_beta()</a></code>, <code><a href="../reference/gs_random.html">gs_seeds()</a></code>
+</td>
+</tr>
+<tr class="even">
 <td>Dates, times and factors</td>
 <td>
 <code><a href="../reference/gs_dates.html">gs_dates()</a></code>, <code><a href="../reference/gs_dates.html">gs_datetimes()</a></code>,
 <code><a href="../reference/gs_dates.html">gs_factors()</a></code>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Times of day, and lengths of time</td>
 <td>
 <code><a href="../reference/gs_dates.html">gs_times()</a></code>, <code><a href="../reference/gs_dates.html">gs_durations()</a></code>
 </td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>A data frame</td>
 <td><code>gs_data_frames(id = ..., value = ...)</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Text in a certain format</td>
 <td>
 <code>gs_from_regex("[A-Z]{2}[0-9]{4}")</code>,
 <code><a href="../reference/gs_strings.html">gs_emails()</a></code>, <code><a href="../reference/gs_strings.html">gs_urls()</a></code>
 </td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Text that follows a grammar</td>
 <td><code><a href="../reference/gs_from_lark.html">gs_from_lark()</a></code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>A value or <code>NULL</code>
 </td>
 <td><code>gs_optional(gs_integers())</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Any vector, list or data frame</td>
 <td>
 <code><a href="../reference/gs_anything.html">gs_any_vector()</a></code>, <code><a href="../reference/gs_anything.html">gs_any_list()</a></code>,
 <code><a href="../reference/gs_anything.html">gs_any_data_frame()</a></code>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Any R data at all</td>
 <td><code><a href="../reference/gs_anything.html">gs_anything()</a></code></td>
 </tr>
@@ -249,9 +256,44 @@ explains the rest.</p>
 <p>Use <code>unique_by</code> when only part of a value can’t repeat.
 <code><a href="../reference/gs_collections.html">gs_lists()</a></code> has it too, so this makes users with different
 IDs: <code>gs_lists(user, unique_by = \(x) x$id)</code>.</p>
+<p>For a list column, put what goes in each row in
+<code><a href="../reference/gs_collections.html">gs_lists()</a></code>:</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">tags</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gs_collections.html">gs_lists</a></span><span class="op">(</span><span class="fu"><a href="../reference/gs_collections.html">gs_vectors</a></span><span class="op">(</span><span class="fu"><a href="../reference/gs_combinators.html">gs_sampled_from</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"new"</span>, <span class="st">"sale"</span><span class="op">)</span><span class="op">)</span>, max_size <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">products</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gs_data_frames.html">gs_data_frames</a></span><span class="op">(</span>id <span class="op">=</span> <span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">9</span><span class="op">)</span>, tags <span class="op">=</span> <span class="va">tags</span>, max_rows <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="fu"><a href="../reference/hegel_examples.html">hegel_examples</a></span><span class="op">(</span><span class="va">products</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">## List of 2</span></span>
+<span><span class="co">##  $ :'data.frame':    0 obs. of  2 variables:</span></span>
+<span><span class="co">##   ..$ id  : int(0) </span></span>
+<span><span class="co">##   ..$ tags: list()</span></span>
+<span><span class="co">##  $ :'data.frame':    0 obs. of  2 variables:</span></span>
+<span><span class="co">##   ..$ id  : int(0) </span></span>
+<span><span class="co">##   ..$ tags: list()</span></span></code></pre>
 <p>Without <code>min_rows</code>, some data frames have no rows. Leave
-it out if you can, because they often cause bugs. For a tibble, add
-<code>|&gt; gs_map(tibble::as_tibble)</code>.</p>
+it out if you can, because they often cause bugs.</p>
+</div>
+<div class="section level2">
+<h2 id="other-kinds-of-object">Other kinds of object<a class="anchor" aria-label="anchor" href="#other-kinds-of-object"></a>
+</h2>
+<p>If there is no generator for something, make it from one that there
+is, with <code><a href="../reference/gs_combinators.html">gs_map()</a></code>:</p>
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># A tibble or a data.table</span></span>
+<span><span class="fu"><a href="../reference/gs_data_frames.html">gs_data_frames</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="../reference/gs_combinators.html">gs_map</a></span><span class="op">(</span><span class="fu">tibble</span><span class="fu">::</span><span class="va"><a href="https://tibble.tidyverse.org/reference/as_tibble.html" class="external-link">as_tibble</a></span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/gs_data_frames.html">gs_data_frames</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="../reference/gs_combinators.html">gs_map</a></span><span class="op">(</span><span class="fu">data.table</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/pkg/data.table/man/as.data.table.html" class="external-link">as.data.table</a></span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Vectors of the same length, for a function such as cor(x, y)</span></span>
+<span><span class="fu"><a href="../reference/gs_data_frames.html">gs_data_frames</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="../reference/gs_numbers.html">gs_doubles</a></span><span class="op">(</span><span class="op">-</span><span class="fl">10</span>, <span class="fl">10</span><span class="op">)</span>, y <span class="op">=</span> <span class="fu"><a href="../reference/gs_numbers.html">gs_doubles</a></span><span class="op">(</span><span class="op">-</span><span class="fl">10</span>, <span class="fl">10</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="../reference/gs_combinators.html">gs_map</a></span><span class="op">(</span><span class="va">as.list</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># A matrix with 3 columns, and up to 5 rows</span></span>
+<span><span class="fu"><a href="../reference/gs_data_frames.html">gs_data_frames</a></span><span class="op">(</span>a <span class="op">=</span> <span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span>, b <span class="op">=</span> <span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span>, c <span class="op">=</span> <span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span>, max_rows <span class="op">=</span> <span class="fl">5</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/gs_combinators.html">gs_map</a></span><span class="op">(</span><span class="va">as.matrix</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Times in any time zone</span></span>
+<span><span class="fu"><a href="../reference/gs_combinators.html">gs_sampled_from</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/timezones.html" class="external-link">OlsonNames</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="../reference/gs_combinators.html">gs_flat_map</a></span><span class="op">(</span>\<span class="op">(</span><span class="va">tz</span><span class="op">)</span> <span class="fu"><a href="../reference/gs_dates.html">gs_datetimes</a></span><span class="op">(</span>tz <span class="op">=</span> <span class="va">tz</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># An object of your own class</span></span>
+<span><span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">100</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="../reference/gs_combinators.html">gs_map</a></span><span class="op">(</span>\<span class="op">(</span><span class="va">id</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/structure.html" class="external-link">structure</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>id <span class="op">=</span> <span class="va">id</span><span class="op">)</span>, class <span class="op">=</span> <span class="st">"user"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="nested-values">Nested values<a class="anchor" aria-label="anchor" href="#nested-values"></a>
@@ -259,7 +301,7 @@ it out if you can, because they often cause bugs. For a tibble, add
 <p>Some values contain more of the same, such as JSON, or folders inside
 folders. Give <code><a href="../reference/gs_recursive.html">gs_recursive()</a></code> the simplest values, and a
 function that puts smaller values together:</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">json</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/gs_recursive.html">gs_recursive</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="../reference/gs_combinators.html">gs_one_of</a></span><span class="op">(</span><span class="fu"><a href="../reference/gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="op">)</span>, <span class="fu"><a href="../reference/gs_numbers.html">gs_booleans</a></span><span class="op">(</span><span class="op">)</span>, <span class="fu"><a href="../reference/gs_strings.html">gs_text</a></span><span class="op">(</span>max_size <span class="op">=</span> <span class="fl">5</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>  <span class="kw">function</span><span class="op">(</span><span class="va">children</span><span class="op">)</span> <span class="fu"><a href="../reference/gs_collections.html">gs_lists</a></span><span class="op">(</span><span class="va">children</span><span class="op">)</span></span>
@@ -317,7 +359,7 @@ For a faster test, set a lower <code>max_leaves</code>.</p>
 </h2>
 <p>Any of the above can go in a function, which is enough for most
 packages:</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">gs_postcodes</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="op">)</span> <span class="fu"><a href="../reference/gs_strings.html">gs_from_regex</a></span><span class="op">(</span><span class="st">"[A-Z]{2}[0-9]{1,2} [0-9][A-Z]{2}"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/unlist.html" class="external-link">unlist</a></span><span class="op">(</span><span class="fu"><a href="../reference/hegel_examples.html">hegel_examples</a></span><span class="op">(</span><span class="fu">gs_postcodes</span><span class="op">(</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">## [1] "AA0 0AA" "GH5 2WJ" "RH6 7AZ"</span></span></code></pre>
@@ -330,9 +372,27 @@ packages:</p>
 <p>hegel shrinks towards simple values: zero, empty, and the first
 choice. So put the simplest option first in
 <code><a href="../reference/gs_combinators.html">gs_sampled_from()</a></code> and <code><a href="../reference/gs_combinators.html">gs_one_of()</a></code>.</p>
-<p>Make every random choice with a generator too. <code><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif()</a></code>
-and <code><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample()</a></code> work inside a test, and give the same numbers
-each time, but hegel can’t shrink them.</p>
+<p>Make every random choice with a generator too. hegel can’t shrink
+numbers from <code><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm()</a></code> or <code><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample()</a></code>, and they are
+the same in every test case.</p>
+</div>
+<div class="section level2">
+<h2 id="code-that-uses-random-numbers">Code that uses random numbers<a class="anchor" aria-label="anchor" href="#code-that-uses-random-numbers"></a>
+</h2>
+<p>If the code you are testing uses random numbers, draw the seed. Each
+test case then gets different numbers, and a failure still repeats
+exactly.</p>
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/hegel_test.html">hegel_test</a></span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">tc</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="va">tc</span><span class="op">$</span><span class="fu">draw</span><span class="op">(</span><span class="fu"><a href="../reference/gs_random.html">gs_seeds</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fl">10</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sort.html" class="external-link">sort</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">10</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span><span class="op">)</span></span></code></pre></div>
+<p>For realistic inputs, use <code><a href="../reference/gs_random.html">gs_normal()</a></code>,
+<code><a href="../reference/gs_random.html">gs_gamma()</a></code> or <code><a href="../reference/gs_random.html">gs_beta()</a></code>. They rarely give
+extreme values, so <code><a href="../reference/gs_numbers.html">gs_doubles()</a></code> is better at finding bugs
+in general. Hegel also uses some values again on purpose, so to check a
+statistic, such as a mean, use a seed and <code><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm()</a></code>.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

@@ -69,7 +69,8 @@ have no rows, as these often cause bugs.</p>
 <dd><p>Named generators, one for each column. Each makes one value, for one
 row. For a column without repeats, such as an ID, use
 <code>gs_vectors(..., unique = TRUE)</code>, or <code>unique_by</code>, and leave its size to the data
-frame.</p></dd>
+frame. For a list column, use <code><a href="gs_collections.html">gs_lists()</a></code> in the same way. It takes a generator
+for what goes in each row.</p></dd>
 
 
 <dt id="arg-min-rows-max-rows">min_rows, max_rows<a class="anchor" aria-label="anchor" href="#arg-min-rows-max-rows"></a></dt>
@@ -101,6 +102,18 @@ with <code><a href="gs_combinators.html">gs_map()</a></code>.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] id    group date  value</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Each row of `tags` has a character vector</span></span></span>
+<span class="r-in"><span><span class="va">tags</span> <span class="op">&lt;-</span> <span class="fu"><a href="gs_collections.html">gs_lists</a></span><span class="op">(</span><span class="fu"><a href="gs_collections.html">gs_vectors</a></span><span class="op">(</span><span class="fu"><a href="gs_combinators.html">gs_sampled_from</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"new"</span>, <span class="st">"sale"</span><span class="op">)</span><span class="op">)</span>, max_size <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">posts</span> <span class="op">&lt;-</span> <span class="fu">gs_data_frames</span><span class="op">(</span>id <span class="op">=</span> <span class="fu"><a href="gs_numbers.html">gs_integers</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">9</span><span class="op">)</span>, tags <span class="op">=</span> <span class="va">tags</span>, max_rows <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="fu"><a href="hegel_examples.html">hegel_examples</a></span><span class="op">(</span><span class="va">posts</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> List of 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ :'data.frame':	0 obs. of  2 variables:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ id  : int(0) </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ tags: list()</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ :'data.frame':	0 obs. of  2 variables:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ id  : int(0) </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ tags: list()</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># A bug: the total is NA if any value is missing</span></span></span>
 <span class="r-in"><span><span class="kw"><a href="https://rdrr.io/r/base/try.html" class="external-link">try</a></span><span class="op">(</span><span class="fu"><a href="hegel_test.html">hegel_test</a></span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">tc</span><span class="op">)</span> <span class="op">{</span></span></span>

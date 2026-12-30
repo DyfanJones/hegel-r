@@ -36,6 +36,11 @@ Generators describe the values to try. Their names start with `gs_`.
   [`gs_times()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
   [`gs_durations()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md)
   : Factors, dates and times
+- [`gs_seeds()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md)
+  [`gs_normal()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md)
+  [`gs_gamma()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md)
+  [`gs_beta()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md)
+  : Random numbers
 - [`gs_vectors()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md)
   [`gs_lists()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md)
   [`gs_tuples()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md)

@@ -18,6 +18,7 @@ lists every generator.
 | A vector | `gs_vectors(gs_integers())` |
 | A list | `gs_lists(gs_text())`, or `gs_tuples(a = ..., b = ...)` for fixed elements |
 | One of a few choices | `gs_sampled_from(c("left", "right"))` |
+| Numbers with a distribution, or a random seed | [`gs_normal()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md), [`gs_gamma()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md), [`gs_beta()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md), [`gs_seeds()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md) |
 | Dates, times and factors | [`gs_dates()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_datetimes()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_factors()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md) |
 | Times of day, and lengths of time | [`gs_times()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md), [`gs_durations()`](https://dyfanjones.github.io/hegel-r/reference/gs_dates.md) |
 | A data frame | `gs_data_frames(id = ..., value = ...)` |
@@ -145,9 +146,52 @@ Use `unique_by` when only part of a value can’t repeat.
 has it too, so this makes users with different IDs:
 `gs_lists(user, unique_by = \(x) x$id)`.
 
+For a list column, put what goes in each row in
+[`gs_lists()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md):
+
+``` r
+
+tags <- gs_lists(gs_vectors(gs_sampled_from(c("new", "sale")), max_size = 2))
+products <- gs_data_frames(id = gs_integers(1, 9), tags = tags, max_rows = 3)
+str(hegel_examples(products, 2))
+```
+
+    ## List of 2
+    ##  $ :'data.frame':    0 obs. of  2 variables:
+    ##   ..$ id  : int(0) 
+    ##   ..$ tags: list()
+    ##  $ :'data.frame':    0 obs. of  2 variables:
+    ##   ..$ id  : int(0) 
+    ##   ..$ tags: list()
+
 Without `min_rows`, some data frames have no rows. Leave it out if you
-can, because they often cause bugs. For a tibble, add
-`|> gs_map(tibble::as_tibble)`.
+can, because they often cause bugs.
+
+## Other kinds of object
+
+If there is no generator for something, make it from one that there is,
+with
+[`gs_map()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md):
+
+``` r
+
+# A tibble or a data.table
+gs_data_frames(x = gs_integers()) |> gs_map(tibble::as_tibble)
+gs_data_frames(x = gs_integers()) |> gs_map(data.table::as.data.table)
+
+# Vectors of the same length, for a function such as cor(x, y)
+gs_data_frames(x = gs_doubles(-10, 10), y = gs_doubles(-10, 10)) |> gs_map(as.list)
+
+# A matrix with 3 columns, and up to 5 rows
+gs_data_frames(a = gs_integers(), b = gs_integers(), c = gs_integers(), max_rows = 5) |>
+  gs_map(as.matrix)
+
+# Times in any time zone
+gs_sampled_from(OlsonNames()) |> gs_flat_map(\(tz) gs_datetimes(tz = tz))
+
+# An object of your own class
+gs_integers(1, 100) |> gs_map(\(id) structure(list(id = id), class = "user"))
+```
 
 ## Nested values
 
@@ -237,7 +281,33 @@ So put the simplest option first in
 and
 [`gs_one_of()`](https://dyfanjones.github.io/hegel-r/reference/gs_combinators.md).
 
-Make every random choice with a generator too.
-[`runif()`](https://rdrr.io/r/stats/Uniform.html) and
-[`sample()`](https://rdrr.io/r/base/sample.html) work inside a test, and
-give the same numbers each time, but hegel can’t shrink them.
+Make every random choice with a generator too. hegel can’t shrink
+numbers from [`rnorm()`](https://rdrr.io/r/stats/Normal.html) or
+[`sample()`](https://rdrr.io/r/base/sample.html), and they are the same
+in every test case.
+
+## Code that uses random numbers
+
+If the code you are testing uses random numbers, draw the seed. Each
+test case then gets different numbers, and a failure still repeats
+exactly.
+
+``` r
+
+hegel_test(function(tc) {
+  set.seed(tc$draw(gs_seeds()))
+  x <- sample(10)
+  stopifnot(identical(sort(x), 1:10))
+})
+```
+
+For realistic inputs, use
+[`gs_normal()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md),
+[`gs_gamma()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md)
+or
+[`gs_beta()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md).
+They rarely give extreme values, so
+[`gs_doubles()`](https://dyfanjones.github.io/hegel-r/reference/gs_numbers.md)
+is better at finding bugs in general. Hegel also uses some values again
+on purpose, so to check a statistic, such as a mean, use a seed and
+[`rnorm()`](https://rdrr.io/r/stats/Normal.html).

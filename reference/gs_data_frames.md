@@ -17,7 +17,9 @@ gs_data_frames(..., min_rows = 0, max_rows = NULL)
   Named generators, one for each column. Each makes one value, for one
   row. For a column without repeats, such as an ID, use
   `gs_vectors(..., unique = TRUE)`, or `unique_by`, and leave its size
-  to the data frame.
+  to the data frame. For a list column, use
+  [`gs_lists()`](https://dyfanjones.github.io/hegel-r/reference/gs_collections.md)
+  in the same way. It takes a generator for what goes in each row.
 
 - min_rows, max_rows:
 
@@ -48,6 +50,18 @@ hegel_examples(orders, 2)
 #> [1] id    group date  value
 #> <0 rows> (or 0-length row.names)
 #> 
+
+# Each row of `tags` has a character vector
+tags <- gs_lists(gs_vectors(gs_sampled_from(c("new", "sale")), max_size = 2))
+posts <- gs_data_frames(id = gs_integers(1, 9), tags = tags, max_rows = 3)
+str(hegel_examples(posts, 2))
+#> List of 2
+#>  $ :'data.frame':    0 obs. of  2 variables:
+#>   ..$ id  : int(0) 
+#>   ..$ tags: list()
+#>  $ :'data.frame':    0 obs. of  2 variables:
+#>   ..$ id  : int(0) 
+#>   ..$ tags: list()
 
 # A bug: the total is NA if any value is missing
 try(hegel_test(function(tc) {

@@ -71,8 +71,9 @@ error, as a reminder to remove it. To keep a case for good, use
 R's random numbers are reset before each test case, so a test that uses
 [`runif()`](https://rdrr.io/r/stats/Uniform.html) or
 [`sample()`](https://rdrr.io/r/base/sample.html) gets the same numbers
-each time and can be shrunk. Your session's random state is restored
-afterwards.
+each time and can be shrunk. To try different ones, see
+[`gs_seeds()`](https://dyfanjones.github.io/hegel-r/reference/gs_random.md).
+Your session's random state is restored afterwards.
 
 ## See also
 

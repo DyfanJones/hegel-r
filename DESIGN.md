@@ -229,8 +229,7 @@ Hegel’s other frontends have these, and libhegel supports them:
 7.  Sets and dictionaries, if a good R equivalent turns up
 8.  Run logs (`observability`)
 
-And for R itself: generators for matrices, list columns, attributes, and
-text that isn’t valid in its encoding.
+And for R itself: text that isn’t valid in its encoding.
 
 ## Known problems in Hegel
 
