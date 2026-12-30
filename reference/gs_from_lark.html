@@ -46,7 +46,7 @@ that is hard to write by hand."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Text from a grammar</h1>
-      <small class="dont-index">Source: <a href="https://github.com/DyfanJones/hegel-r/blob/main/R/grammar.R" class="external-link"><code>R/grammar.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/DyfanJones/hegel-r/blob/main/R/gs-grammar.R" class="external-link"><code>R/gs-grammar.R</code></a></small>
       <div class="d-none name"><code>gs_from_lark.Rd</code></div>
     </div>
 
@@ -109,8 +109,7 @@ more".</p></li>
 <li><p><code>%import common.NUMBER</code> uses a terminal that comes with Lark. Others include
 <code>common.INT</code>, <code>common.WORD</code>, <code>common.ESCAPED_STRING</code> and <code>common.WS</code>.</p></li>
 <li><p><code>%ignore WS</code> allows white space between terminals.</p></li>
-</ul><p>Text can be long unless you set <code>max_size</code>, often thousands of characters.</p>
-<p><code>%import</code> only works for the grammars that come with Lark, and <code>%declare</code> isn't supported.</p>
+</ul><p>Text can be long unless you set <code>max_size</code>, often thousands of characters. <code>%import</code> only works for the grammars that come with Lark, and <code>%declare</code> isn't supported.</p>
 <p>Grammars often have quotes and backslashes in them, so raw strings are handy for writing
 them. Use <code>r"---(...)---"</code>, as <code>r"(...)"</code> would end at the first <code>")"</code> in the grammar.</p>
     </div>

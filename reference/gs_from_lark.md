@@ -68,10 +68,8 @@ parser for Python. You don't need Lark itself. In short:
 - `%ignore WS` allows white space between terminals.
 
 Text can be long unless you set `max_size`, often thousands of
-characters.
-
-`%import` only works for the grammars that come with Lark, and
-`%declare` isn't supported.
+characters. `%import` only works for the grammars that come with Lark,
+and `%declare` isn't supported.
 
 Grammars often have quotes and backslashes in them, so raw strings are
 handy for writing them. Use `r"---(...)---"`, as `r"(...)"` would end at

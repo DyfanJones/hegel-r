@@ -55,6 +55,31 @@ src/bridge.c      C: wrappers, vector building, finalizers
   hegel.h
 libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <p><code>src/rust</code> is a one-line crate that builds <code>hegeltest-c</code> as a static library. We maintain no Rust of our own.</p>
+<table class="table"><colgroup><col width="50%"><col width="50%"></colgroup><thead><tr><th>Files</th>
+<th>What they do</th>
+</tr></thead><tbody><tr><td>
+<code>R/hegel-test.R</code>, <code>R/stateful.R</code>
+</td>
+<td>The two kinds of test</td>
+</tr><tr><td>
+<code>R/runner.R</code>, <code>R/failures.R</code>, <code>R/explicit.R</code>, <code>R/rng.R</code>
+</td>
+<td>Run the test function, and report what happened</td>
+</tr><tr><td>
+<code>R/test-case.R</code>, <code>R/draw-names.R</code>, <code>R/test-name.R</code>
+</td>
+<td>The <code>tc</code> object, and names for draws and tests</td>
+</tr><tr><td><code>R/format-value.R</code></td>
+<td>Write values as R code</td>
+</tr><tr><td><code>R/generator.R</code></td>
+<td>What a generator is, and how R asks C to draw</td>
+</tr><tr><td><code>R/gs-*.R</code></td>
+<td>The generators, with a file for each help page</td>
+</tr><tr><td>
+<code>R/settings.R</code>, <code>R/validate.R</code>, <code>R/conditions.R</code>
+</td>
+<td>Settings, argument checks and errors</td>
+</tr></tbody></table><p>To add a generator that C can draw, add its kind to <code>KINDS</code> in <code>R/generator.R</code>, and to <code>draw_kind_t</code>, <code>kind_types</code> and <code>draw_element()</code> in <code>src/bridge.c</code>. For others, a <code><a href="reference/new_generator.html">do_draw()</a></code> method is enough.</p>
 </div>
 <div class="section level2">
 <h2 id="decisions">Decisions<a class="anchor" aria-label="anchor" href="#decisions"></a></h2>
@@ -87,7 +112,7 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <td>Only R has it</td>
 </tr></tbody></table><p><strong>The engine owns the settings.</strong> Profiles, <code>hegel.toml</code>, <code>HEGEL_*</code> variables and CI detection are all libhegel’s. We only pass on what the user set, as text, and the engine parses it. There are two exceptions, both for CRAN: the database is off unless asked for, and inputs are fixed under <code>R CMD check</code> when <code>NOT_CRAN</code> isn’t <code>true</code>.</p>
 <p><strong>Tests are named from the call stack.</strong> The engine needs a name for each test, to find its saved failures and to give it inputs of its own when they are fixed. We look for <code>test_that()</code>, <code>describe()</code> and <code>it()</code> among the calls that led to the run, and read the description. The key is the file’s name and that description, without the folder or a line number, so it is the same on every machine and survives edits above the test. Several runs in one test are numbered in order. Outside testthat we use the user’s function, then the line.</p>
-<p><strong>Output goes through the engine.</strong> Drawn values and notes are sent with <code>hegel_note()</code>, and the engine decides when to show them. We don’t use its pretty printer yet: values are printed with <code><a href="https://rdrr.io/r/base/deparse.html" class="external-link">deparse()</a></code>.</p>
+<p><strong>Output goes through the engine.</strong> Drawn values and notes are sent with <code>hegel_note()</code>, and the engine decides when to show them. We don’t use its pretty printer, as it doesn’t write R code.</p>
 <p><strong>The engine’s output is stored, then shown.</strong> It calls back from inside its own calls, where using R’s API could <code>longjmp</code> across Rust. The callback only copies the text, and R prints it afterwards.</p>
 <p><strong><code>src/hegel-win.def</code> is needed for R 4.4 and older on Windows.</strong> Without it, R exports every symbol in the Rust library. That pulls in imports for about 40 Windows DLLs, some of which don’t exist, and the package fails to load.</p>
 <p><strong>Generators are S3 objects.</strong> Each kind has a class, its options as fields, and a <code><a href="reference/new_generator.html">do_draw()</a></code> method, like the classes in Hegel’s Python frontend. Packages can add their own. S7 was the other choice, but tests often build generators inside the test function, once per test case. Building one takes about 1 µs in S3 and 90 µs in S7.</p>
@@ -126,12 +151,14 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 </div>
 <div class="section level2">
 <h2 id="before-cran">Before CRAN<a class="anchor" aria-label="anchor" href="#before-cran"></a></h2>
+<p>This can wait until Hegel reaches 1.0, as it can still change in ways that affect our users.</p>
 <ul class="task-list"><li><label><input type="checkbox">Run <code>tools/vendor.sh</code> so the source package builds offline (about 6.5 MB; CRAN prefers under 10 MB)</label></li>
-<li><label><input type="checkbox">Check the Rust version on CRAN’s machines (Hegel needs 1.86)</label></li>
+<li><label><input type="checkbox" checked>Check the Rust version on CRAN’s machines (Hegel needs 1.86). In December 2026 the oldest was 1.91.1</label></li>
 <li><label><input type="checkbox">Credit the authors of all vendored crates in <code>DESCRIPTION</code></label></li>
 <li><label><input type="checkbox">Explain the <code>abort</code>/<code>exit</code> symbols, which come from Rust’s standard library</label></li>
 <li><label><input type="checkbox">Mention the one valgrind report, an invalid read inside the <code>rustix</code> crate as it looks up the system clock. It isn’t in our code and looks like a false positive</label></li>
-<li><label><input type="checkbox">Check that the name <code>hegel</code> is free, and that the Hegel team are happy with it</label></li>
+<li><label><input type="checkbox" checked>Check that the name <code>hegel</code> is free</label></li>
+<li><label><input type="checkbox">Check that the Hegel team are happy with the name</label></li>
 </ul></div>
 <div class="section level2">
 <h2 id="not-here-yet">Not here yet<a class="anchor" aria-label="anchor" href="#not-here-yet"></a></h2>
