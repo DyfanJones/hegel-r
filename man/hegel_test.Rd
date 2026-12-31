@@ -36,7 +36,9 @@ those together with your test's own error.
 }
 \details{
 Any error is a failure, which includes testthat's \verb{expect_*()} functions and
-\code{stopifnot()}. The return value of \code{test_fn} is ignored.
+\code{stopifnot()}. Ending with something that is \code{FALSE}, such as \code{x > 5}, is a failure too,
+as it is easy to forget \code{stopifnot()}. Use \code{invisible()} if it isn't one. Any other value
+is ignored.
 
 Inside \code{test_that()}, a run counts as one expectation however many test cases
 it had. Anywhere else, a failure is an ordinary error.

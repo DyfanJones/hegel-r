@@ -12,7 +12,7 @@ new_runner <- function(test_fn) {
       throw
     }
     reset_rng()
-    test_fn(tc)
+    check_not_false(withVisible(test_fn(tc)), "The test")
     leave <<- NULL
     case_passed
   }
@@ -82,3 +82,20 @@ new_runner <- function(test_fn) {
 }
 
 case_passed <- list(status = STATUS_VALID)
+
+# `x > 5` as the last line looks like a check, but would do nothing. It has to be visible, as
+# `x <- FALSE` and expect_false() give an invisible FALSE.
+check_not_false <- function(result, what) {
+  if (!result$visible || !isFALSE(result$value)) {
+    return()
+  }
+  message <- paste0(
+    what,
+    " returned `FALSE`. To check something, use `stopifnot()` or an `expect_*()` ",
+    "function. If this isn't a failure, use `invisible()`."
+  )
+  stop(structure(
+    class = c("hegel_returned_false", "error", "condition"),
+    list(message = message, call = NULL, origin = what)
+  ))
+}

@@ -1,6 +1,9 @@
 # The engine needs a name for each bug that is the same for all inputs. Messages often
 # contain the inputs, so use the call in the test that failed.
 failure_origin <- function(e, calls) {
+  if (inherits(e, "hegel_returned_false")) {
+    return(paste("FALSE from", e$origin))
+  }
   where <- NULL
   i <- last_test_frame(calls)
   if (i > 0L && i < length(calls)) {
