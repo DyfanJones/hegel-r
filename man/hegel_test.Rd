@@ -51,8 +51,9 @@ reminder to remove it. To keep a case for good, use \code{explicit_test_cases}.
 \section{Random numbers}{
 
 R's random numbers are reset before each test case, so a test that uses
-\code{runif()} or \code{sample()} gets the same numbers each time and can be shrunk. To try
-different ones, see \code{\link[=gs_seeds]{gs_seeds()}}. Your session's random state is restored afterwards.
+\code{runif()} or \code{sample()} gets the same numbers each time and can be shrunk. To choose
+the numbers, call \code{set.seed()} in the test. To try different ones in each test case, see
+\code{\link[=gs_seeds]{gs_seeds()}}. Your session's random state is restored afterwards.
 }
 
 \examples{
