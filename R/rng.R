@@ -1,14 +1,13 @@
 # Fix R's random numbers until the calling function exits.
 local_rng <- function(frame = parent.frame()) {
-  old <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
-  restore <- function() {
-    if (is.null(old)) {
-      suppressWarnings(rm(".Random.seed", envir = globalenv()))
-    } else {
-      assign(".Random.seed", old, envir = globalenv())
-    }
-  }
-  do.call(on.exit, list(as.call(list(restore)), add = TRUE), envir = frame)
+  kinds <- RNGkind()
+  withr::local_preserve_seed(.local_envir = frame)
+  # withr doesn't restore these if there was no seed. This runs first, as it makes a seed.
+  withr::defer(
+    # R warns about some kinds.
+    suppressWarnings(RNGkind(kinds[[1L]], kinds[[2L]], kinds[[3L]])),
+    envir = frame
+  )
   set.seed(1L)
   rng$first <- globalenv()$.Random.seed
 }

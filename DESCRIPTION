@@ -18,7 +18,8 @@ URL: https://dyfanjones.github.io/hegel-r/, https://github.com/DyfanJones/hegel-
 BugReports: https://github.com/DyfanJones/hegel-r/issues
 Depends: R (>= 4.1.0)
 Imports:
-    stats
+    stats,
+    withr (>= 2.5.0)
 Suggests:
     data.table,
     hms,

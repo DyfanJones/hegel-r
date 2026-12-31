@@ -190,6 +190,11 @@ This can wait until Hegel reaches 1.0, as it can still change in ways that affec
 - [ ] Explain the `abort`/`exit` symbols, which come from Rust's standard library
 - [ ] Mention the one valgrind report, an invalid read inside the `rustix` crate as it
       looks up the system clock. It isn't in our code and looks like a false positive
+- [ ] Explain why we call `set.seed()`. CRAN doesn't allow changes to the global environment,
+      which is where R keeps its random seed. Failures can only be repeated and shrunk if
+      the seed is fixed. withr puts back the user's seed and kind of generator, even after an
+      error. Users can choose the seed in a test, or vary it with `gs_seeds()`, and the help
+      page says so
 - [x] Check that the name `hegel` is free
 - [ ] Check that the Hegel team are happy with the name
 

@@ -18,8 +18,9 @@
 #'
 #' @section Random numbers:
 #' R's random numbers are reset before each test case, so a test that uses
-#' `runif()` or `sample()` gets the same numbers each time and can be shrunk. To try
-#' different ones, see [gs_seeds()]. Your session's random state is restored afterwards.
+#' `runif()` or `sample()` gets the same numbers each time and can be shrunk. To choose
+#' the numbers, call `set.seed()` in the test. To try different ones in each test case, see
+#' [gs_seeds()]. Your session's random state is restored afterwards.
 #'
 #' @param test_fn A function whose first argument is a test case.
 #' @param ... Settings, passed to [hegel_settings()]. They take priority over
