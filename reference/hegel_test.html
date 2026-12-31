@@ -103,7 +103,9 @@ values, given to draws by name, or in order if they aren't named.</p></dd>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Any error is a failure, which includes testthat's <code>expect_*()</code> functions and
-<code><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot()</a></code>. The return value of <code>test_fn</code> is ignored.</p>
+<code><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot()</a></code>. Ending with something that is <code>FALSE</code>, such as <code>x &gt; 5</code>, is a failure too,
+as it is easy to forget <code><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot()</a></code>. Use <code><a href="https://rdrr.io/r/base/invisible.html" class="external-link">invisible()</a></code> if it isn't one. Any other value
+is ignored.</p>
 <p>Inside <code><a href="https://testthat.r-lib.org/reference/test_that.html" class="external-link">test_that()</a></code>, a run counts as one expectation however many test cases
 it had. Anywhere else, a failure is an ordinary error.</p>
     </div>

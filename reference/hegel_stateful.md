@@ -39,7 +39,8 @@ hegel_stateful(
 - always:
 
   A function, or a named list of them, that checks what should be true
-  after every action. Each takes the state.
+  after every action. Each takes the state. Returning `FALSE` is a
+  failure too.
 
 - finish:
 

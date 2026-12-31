@@ -51,8 +51,11 @@ hegel_test(
 ## Details
 
 Any error is a failure, which includes testthat's `expect_*()` functions
-and [`stopifnot()`](https://rdrr.io/r/base/stopifnot.html). The return
-value of `test_fn` is ignored.
+and [`stopifnot()`](https://rdrr.io/r/base/stopifnot.html). Ending with
+something that is `FALSE`, such as `x > 5`, is a failure too, as it is
+easy to forget [`stopifnot()`](https://rdrr.io/r/base/stopifnot.html).
+Use [`invisible()`](https://rdrr.io/r/base/invisible.html) if it isn't
+one. Any other value is ignored.
 
 Inside
 [`test_that()`](https://testthat.r-lib.org/reference/test_that.html), a
