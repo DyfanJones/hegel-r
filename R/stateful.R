@@ -32,7 +32,8 @@
 #' @param actions A named list of functions. Each takes the state, and a
 #'   [test case][test_case] if it needs to draw values.
 #' @param always A function, or a named list of them, that checks what should be
-#'   true after every action. Each takes the state.
+#'   true after every action. Each takes the state. Returning `FALSE` is
+#'   a failure too.
 #' @param finish A function that takes the state and cleans up, such as by closing a
 #'   connection. It runs at the end of every test case, even one that fails.
 #' @param steps The most actions in one test case.
@@ -298,8 +299,16 @@ run_checks <- function(checks, state, tc, when) {
       scope_draws(tc, check$draws)
       run_noted_check(check, state, tc, when)
     } else {
-      call_step(check, state, tc)
+      call_check(check, state, tc)
     }
+  }
+}
+
+call_check <- function(check, state, tc) {
+  result <- withVisible(call_step(check, state, tc))
+  # `finish` is for cleaning up, and file.remove() can return FALSE.
+  if (check$arg != "finish") {
+    check_not_false(result, paste0("`", check$arg, "`"))
   }
 }
 
@@ -307,7 +316,7 @@ run_checks <- function(checks, state, tc, when) {
 run_noted_check <- function(check, state, tc, when) {
   passed <- FALSE
   on.exit(if (!passed) tc$note(paste0(when, " `", check$arg, "` failed:")))
-  call_step(check, state, tc)
+  call_check(check, state, tc)
   passed <- TRUE
 }
 

@@ -285,3 +285,30 @@ test_that("a database saves failures when asked", {
   try(hegel_test(f, database = dir, database_key = "k"), silent = TRUE)
   expect_true(length(list.files(dir, recursive = TRUE)) > 0)
 })
+
+test_that("returning FALSE is a failure", {
+  msg <- failure_message(function(tc) {
+    x <- tc$draw(gs_integers())
+    x < 5
+  })
+  expect_match(msg, "^x <- 5L\nThe test returned `FALSE`.*stopifnot")
+  # As from comparing part of a named vector.
+  expect_match(failure_message(function(tc) c(a = 1) > 2), "returned `FALSE`")
+  expect_error(
+    hegel_test(
+      function(tc) tc$draw(gs_integers()) < 5,
+      explicit_test_cases = list(list(9L))
+    ),
+    "returned `FALSE`"
+  )
+})
+
+test_that("FALSE is fine if it is invisible, or part of something else", {
+  passes <- function(fn) expect_no_error(hegel_test(fn, test_cases = 5))
+  passes(function(tc) x <- FALSE)
+  passes(function(tc) expect_false(FALSE))
+  passes(function(tc) invisible(FALSE))
+  passes(function(tc) c(FALSE, FALSE))
+  passes(function(tc) NA)
+  passes(function(tc) NULL)
+})

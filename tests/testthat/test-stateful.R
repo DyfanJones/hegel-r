@@ -351,3 +351,35 @@ test_that("a failure isn't reused if the same actions have passed", {
   }
   expect_null(repeat_failure(tc))
 })
+
+test_that("a check that returns FALSE is a failure", {
+  msg <- conditionMessage(stateful_failure(
+    counter,
+    list(add = add),
+    always = list(small = function(state) state$n < 2)
+  ))
+  expect_match(msg, "Step 2: add\nThen `always$small` failed:", fixed = TRUE)
+  expect_match(msg, "`always$small` returned `FALSE`", fixed = TRUE)
+})
+
+test_that("each check that returns FALSE is a failure of its own", {
+  msg <- conditionMessage(stateful_failure(
+    counter,
+    list(add = add, take = function(state) state$n <- state$n - 1L),
+    always = list(
+      small = function(state) state$n < 2,
+      large = function(state) state$n > -2
+    ),
+    report_multiple_failures = TRUE
+  ))
+  expect_match(msg, "2 distinct failures")
+})
+
+test_that("actions and `finish` can return FALSE", {
+  expect_no_error(hegel_stateful(
+    counter,
+    list(look = function(state) state$n > 5),
+    finish = function(state) state$n > 5,
+    test_cases = 5
+  ))
+})

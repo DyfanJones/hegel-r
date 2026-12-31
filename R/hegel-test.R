@@ -6,7 +6,9 @@
 #' those together with your test's own error.
 #'
 #' Any error is a failure, which includes testthat's `expect_*()` functions and
-#' `stopifnot()`. The return value of `test_fn` is ignored.
+#' `stopifnot()`. Ending with something that is `FALSE`, such as `x > 5`, is a failure too,
+#' as it is easy to forget `stopifnot()`. Use `invisible()` if it isn't one. Any other value
+#' is ignored.
 #'
 #' Inside `test_that()`, a run counts as one expectation however many test cases
 #' it had. Anywhere else, a failure is an ordinary error.

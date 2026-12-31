@@ -24,7 +24,8 @@ environment. It can take a \link[=test_case]{test case}, to draw values from.}
 \link[=test_case]{test case} if it needs to draw values.}
 
 \item{always}{A function, or a named list of them, that checks what should be
-true after every action. Each takes the state.}
+true after every action. Each takes the state. Returning \code{FALSE} is
+a failure too.}
 
 \item{finish}{A function that takes the state and cleans up, such as by closing a
 connection. It runs at the end of every test case, even one that fails.}
