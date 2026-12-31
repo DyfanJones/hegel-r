@@ -157,6 +157,7 @@ libhegel          Rust: generation, shrinking, replay (hegeltest-c)</code></pre>
 <li><label><input type="checkbox">Credit the authors of all vendored crates in <code>DESCRIPTION</code></label></li>
 <li><label><input type="checkbox">Explain the <code>abort</code>/<code>exit</code> symbols, which come from Rust’s standard library</label></li>
 <li><label><input type="checkbox">Mention the one valgrind report, an invalid read inside the <code>rustix</code> crate as it looks up the system clock. It isn’t in our code and looks like a false positive</label></li>
+<li><label><input type="checkbox">Explain why we call <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code>. CRAN doesn’t allow changes to the global environment, which is where R keeps its random seed. Failures can only be repeated and shrunk if the seed is fixed. withr puts back the user’s seed and kind of generator, even after an error. Users can choose the seed in a test, or vary it with <code><a href="reference/gs_random.html">gs_seeds()</a></code>, and the help page says so</label></li>
 <li><label><input type="checkbox" checked>Check that the name <code>hegel</code> is free</label></li>
 <li><label><input type="checkbox">Check that the Hegel team are happy with the name</label></li>
 </ul></div>

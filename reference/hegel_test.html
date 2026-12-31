@@ -120,8 +120,9 @@ reminder to remove it. To keep a case for good, use <code>explicit_test_cases</c
 
 
 <p>R's random numbers are reset before each test case, so a test that uses
-<code><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif()</a></code> or <code><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample()</a></code> gets the same numbers each time and can be shrunk. To try
-different ones, see <code><a href="gs_random.html">gs_seeds()</a></code>. Your session's random state is restored afterwards.</p>
+<code><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif()</a></code> or <code><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample()</a></code> gets the same numbers each time and can be shrunk. To choose
+the numbers, call <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> in the test. To try different ones in each test case, see
+<code><a href="gs_random.html">gs_seeds()</a></code>. Your session's random state is restored afterwards.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
